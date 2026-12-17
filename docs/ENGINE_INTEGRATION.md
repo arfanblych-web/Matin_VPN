@@ -22,7 +22,7 @@ libbox به‌طور مشخص برای استفاده از sing-box در برن�
 
 1. تثبیت نسخهٔ libbox؛ انتشار `1.14.9` دیده شده، اما باید سازگاری artifact و API آن با پروژهٔ ما بررسی شود.
 2. انتخاب مسیر دریافت: JitPack مطابق README کتابخانه یا AAR محلی مطابق کلاینت رسمی؛ سپس اجرای build واقعی برای تأیید دریافت artifact و ABIها. تا آن زمان dependency به پروژه اضافه نشود.
-3. مطالعهٔ API همان نسخه از روی `libbox-sources.jar`/نمونهٔ رسمی؛ از حدس‌زدن نام کلاس‌ها و متدها خودداری شود.
+3. API سطح بالا در نمونهٔ رسمی بررسی شد: `SetupOptions`/`setup`، `newCommandServer`، `CommandServer.start()`، `startOrReloadService()`، `closeService()` و `PlatformInterface.openTun(TunOptions)`؛ قرارداد و منابع در `docs/LIBBOX_ANDROID_API.md` ثبت شده‌اند. امضاهای کامل callbackها و تطبیق دقیق با AAR نسخهٔ 1.14.9 هنوز باقی است.
 4. طراحی adapter بین پروفایل‌های VLESS/VMess/Shadowsocks و قالب پیکربندی sing-box؛ اعتبارسنجی و خطاهای parse باید روشن باشند.
 5. اتصال descriptor تونل Android به libbox، اجرای سرویس foreground و مدیریت notification، permission، stop/revoke و تغییر شبکه.
 6. آزمایش روی دستگاه واقعی: ترافیک، DNS، IPv6، قطع شبکه، توقف اجباری، مصرف باتری و بازگشت از خطا.
@@ -31,8 +31,10 @@ libbox به‌طور مشخص برای استفاده از sing-box در برن�
 
 - پروژهٔ Matin VPN از `settings.gradle.kts` با فقط `google()` و `mavenCentral()` استفاده می‌کند؛ JitPack فعلاً در مخازن dependency ثبت نشده است.
 - نسخهٔ فعلی Android Gradle Plugin برابر 8.7.3 و Kotlin برابر 2.0.21 است؛ قبل از افزودن JitPack باید تنظیمات repository در `settings.gradle.kts` تغییر کند.
-- پروژهٔ رسمی Android از فایل AAR محلی استفاده می‌کند؛ بنابراین ساده‌ترین روش قابل بازتولید می‌تواند افزودن AAR release به `app/libs/` باشد، اما فایل باینری باید از release رسمی گرفته و checksum آن بررسی شود.
+- پروژهٔ رسمی Android از فایل AAR محلی استفاده می‌کند. انتشار 1.14.9 یک `libbox.aar` با اندازهٔ 119,869,771 بایت و SHA-256 اعلام‌شدهٔ `762fc56f5be9664cdd7783ce9296d2452c74d4cb3619f93abf3801f4b091dbac` دارد. این checksum هنوز روی فایل دریافت‌شده در محیط پروژه محاسبه نشده است؛ جزئیات در `docs/LIBBOX_ANDROID_API.md` ثبت شده‌اند.
 
 ## وضعیت فعلی
+
+API سطح بالا و الگوی چرخهٔ عمر از سورس رسمی مطالعه و در `docs/LIBBOX_ANDROID_API.md` مستند شده است؛ اما امضاهای کامل callbackها و تطبیق با باینری نسخهٔ انتخابی هنوز تأیید نشده‌اند.
 
 هیچ dependency از libbox هنوز به برنامه اضافه نشده و هیچ تونل واقعی ساخته نمی‌شود. مجوز VPN اندروید در رابط کاربری درخواست می‌شود، اما دریافت مجوز به معنی اتصال نیست. برای عبور ترافیک، علاوه بر کلاینت، یک سرور/پروفایل معتبر و فعال لازم است.
