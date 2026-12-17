@@ -1,0 +1,62 @@
+# قرارداد API اندروید برای اتصال libbox
+
+این سند بر پایهٔ کد قابل مشاهدهٔ کلاینت رسمی SagerNet نوشته شده است. هدف، ثبت نقاط اتصال واقعی API است؛ نه کپی‌کردن کلاینت کامل یا فرض‌کردن اینکه کد فعلی Matin VPN آمادهٔ تونل است.
+
+## منابع مرجع
+
+- انتشار libbox: https://github.com/singbox-android/libbox/releases/tag/1.14.9
+- مخزن libbox و توضیح توزیع AAR: https://github.com/singbox-android/libbox
+- پیاده‌سازی سرویس هسته در کلاینت رسمی: https://github.com/SagerNet/sing-box-for-android/blob/dev/app/src/main/java/io/nekohasekai/sfa/bg/BoxService.kt
+- پیاده‌سازی VPN اندروید و openTun: https://github.com/SagerNet/sing-box-for-android/blob/dev/app/src/main/java/io/nekohasekai/sfa/bg/VPNService.kt
+- پیاده‌سازی PlatformInterface: https://github.com/SagerNet/sing-box-for-android/blob/dev/app/src/main/java/io/nekohasekai/sfa/bg/PlatformInterfaceWrapper.kt
+- مقداردهی اولیهٔ libbox: https://github.com/SagerNet/sing-box-for-android/blob/dev/app/src/main/java/io/nekohasekai/sfa/Application.kt
+
+## اطلاعات artifact نسخهٔ 1.14.9
+
+اطلاعات Release API در زمان بررسی:
+- نام فایل: `libbox.aar`
+- حجم: `119,869,771` بایت
+- SHA-256 اعلام‌شده توسط GitHub: `762fc56f5be9664cdd7783ce9296d2452c74d4cb3619f93abf3801f4b091dbac`
+- نشانی دریافت: https://github.com/singbox-android/libbox/releases/download/1.14.9/libbox.aar
+
+این checksum از metadata انتشار خوانده شده است؛ هنوز فایل باینری در محیط پروژه دریافت و به‌صورت محلی hash نشده است. فایل ۱۲۰ مگابایتی را از طریق GitHub Contents API به‌عنوان فایل متنی commit نکنید.
+
+## APIهای تأییدشده در نمونهٔ رسمی
+
+کد رسمی فعلی این نمادها را از بستهٔ `io.nekohasekai.libbox` استفاده می‌کند:
+
+- `SetupOptions` و `setup(...)` برای مقداردهی اولیهٔ مسیرهای base، working و temp و تنظیمات runtime.
+- `newCommandServer(handler, platformInterface)` برای ساخت CommandServer.
+- `CommandServer.start()` برای راه‌اندازی سرور فرمان.
+- `CommandServer.startOrReloadService(configContent, overrideOptions)` برای بارگذاری یا راه‌اندازی پیکربندی.
+- `CommandServer.closeService()` و `goClose()` برای توقف و آزادسازی.
+- `PlatformInterface` و `TunOptions` برای پل ارتباطی هسته با سیستم‌عامل.
+- callback مربوط به `PlatformInterface.openTun(options)` باید descriptor رابط TUN را برگرداند.
+- در Android، `VpnService.Builder.establish()` یک `ParcelFileDescriptor` می‌سازد؛ نمونهٔ رسمی descriptor را نگه می‌دارد و مقدار `fd` را به libbox برمی‌گرداند.
+
+نام‌ها و الگوی بالا از سورس رسمی خوانده شده‌اند؛ قبل از نوشتن کد پروژه باید امضای دقیق کلاس‌ها و وابستگی‌های نسخهٔ AAR انتخاب‌شده با همان نسخه تطبیق داده شود.
+
+## چرخهٔ عمر موردنیاز
+
+1. پس از شروع foreground service، مجوز VPN را با `VpnService.prepare()` دوباره بررسی کن؛ داشتن مجوز در Activity به‌تنهایی تضمین دائمی نیست.
+2. libbox را یک‌بار با مسیرهای خصوصی برنامه برای base/temp و مسیر کاری پایدار مقداردهی کن.
+3. یک پیاده‌سازی `PlatformInterface` بساز. حداقل مسیر حیاتی برای حالت VPN، `openTun` و محافظت از سوکت‌های خروجی با `VpnService.protect(fd)` است؛ سایر callbackهای الزامی باید مطابق API همان نسخه پیاده شوند.
+4. `CommandServer` را بساز و start کن؛ سپس محتوای پیکربندی sing-box معتبر را به `startOrReloadService` بده.
+5. فقط بعد از موفقیت واقعی هسته، وضعیت UI را Connected اعلام کن.
+6. هنگام توقف، revoke یا خطا: ابتدا سرویس هسته را ببند، descriptor را آزاد کن، مانیتورهای شبکه و notification را جمع کن و سپس سرویس Android را متوقف کن.
+
+## مواردی که هنوز پیاده‌سازی نشده‌اند
+
+- AAR هنوز در پروژه Matin VPN دریافت یا به Gradle متصل نشده است.
+- امضای کامل تمام callbackهای `PlatformInterface` هنوز برای نسخهٔ 1.14.9 استخراج و تطبیق داده نشده است.
+- تبدیل لینک‌های VLESS/VMess/Shadowsocks به JSON معتبر sing-box انجام نشده است.
+- foreground notification، مدیریت شبکه، DNS، IPv6 و پاک‌سازی خطا هنوز پیاده نشده‌اند.
+- هیچ اتصال واقعی یا تست دستگاهی انجام نشده است.
+
+## گام بعدی
+
+دریافت AAR با تأیید SHA-256 و بررسی کلاس‌ها/ABIهای داخل آن؛ سپس پیاده‌سازی حداقلی adapter و تست build قبل از فعال‌کردن دکمهٔ اتصال.
+
+## مجوز
+
+مخزن libbox مجوز GPL-3.0 را اعلام می‌کند. پیش از توزیع APK باید الزامات GPL و انتشار سورس متناظر، اعلان‌ها و متن مجوز بررسی و رعایت شوند.
