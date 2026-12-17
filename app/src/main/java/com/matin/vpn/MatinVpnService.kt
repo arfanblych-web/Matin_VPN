@@ -268,9 +268,9 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun registerMyInterface(name: String) = Unit
     override fun clearDNSCache() = Unit
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = Unit
-    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListenerRef?) = Unit
+    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = Unit
     override fun startNeighborMonitor(listener: NeighborUpdateListener) = Unit
-    override fun closeNeighborMonitor(listener: NeighborUpdateListenerRef?) = Unit
+    override fun closeNeighborMonitor(listener: NeighborUpdateListener) = Unit
     override fun sendNotification(notification: LibboxNotification) = Unit
     override fun cancelNotification(identifier: String, typeID: Int) = Unit
     override fun readWIFIState(): WIFIState = WIFIState("", "")
