@@ -16,10 +16,10 @@ import io.nekohasekai.libbox.BridgeSession
 import io.nekohasekai.libbox.CommandServer
 import io.nekohasekai.libbox.CommandServerHandler
 import io.nekohasekai.libbox.ConnectionOwner
-import io.nekohasekai.libbox.InterfaceUpdateListener
+import io.nekohasekai.libbox.InterfaceUpdateListenerRef
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.LocalDNSTransport
-import io.nekohasekai.libbox.NeighborUpdateListener
+import io.nekohasekai.libbox.NeighborUpdateListenerRef
 import io.nekohasekai.libbox.NetworkInterface
 import io.nekohasekai.libbox.Notification as LibboxNotification
 import io.nekohasekai.libbox.OverrideOptions
@@ -243,9 +243,9 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun tailscaleHostname(): String = Build.MODEL ?: "Android"
     override fun registerMyInterface(name: String) = Unit
     override fun clearDNSCache() = Unit
-    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = Unit
+    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListenerRef?) = Unit
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = Unit
-    override fun startNeighborMonitor(listener: NeighborUpdateListener) = Unit
+    override fun startNeighborMonitor(listener: NeighborUpdateListenerRef?) = Unit
     override fun closeNeighborMonitor(listener: NeighborUpdateListener) = Unit
     override fun sendNotification(notification: LibboxNotification) = Unit
     override fun cancelNotification(identifier: String, typeID: Int) = Unit
