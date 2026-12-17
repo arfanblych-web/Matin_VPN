@@ -5,11 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.system.OsConstants
 import android.util.Log
 import io.nekohasekai.libbox.BridgeOptions
 import io.nekohasekai.libbox.BridgeSession
@@ -20,23 +22,26 @@ import io.nekohasekai.libbox.InterfaceUpdateListenerRef
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.LocalDNSTransport
 import io.nekohasekai.libbox.NeighborUpdateListenerRef
-import io.nekohasekai.libbox.NetworkInterface
+import io.nekohasekai.libbox.NetworkInterface as LibboxNetworkInterface
+import io.nekohasekai.libbox.NetworkInterfaceIterator
 import io.nekohasekai.libbox.Notification as LibboxNotification
 import io.nekohasekai.libbox.OverrideOptions
 import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.PlatformUser
+import io.nekohasekai.libbox.RoutePrefix
+import io.nekohasekai.libbox.RoutePrefixIterator
 import io.nekohasekai.libbox.SetupOptions
 import io.nekohasekai.libbox.ShellSession
+import io.nekohasekai.libbox.StringIterator
 import io.nekohasekai.libbox.SystemProxyStatus
 import io.nekohasekai.libbox.TunOptions
 import io.nekohasekai.libbox.WIFIState
 import java.net.InetAddress
 
 /**
- * sing-box backed Android VPN service.
- *
- * The native core is only reported as started after config validation,
- * CommandServer startup, and startOrReloadService all return successfully.
+ * Android TUN adapter and sing-box runtime owner.
+ * The app never reports a successful connection until libbox accepts the
+ * configuration and starts its service.
  */
 class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
@@ -78,8 +83,8 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     }
 
     private fun startCore(config: String) {
-        if (commandServer != null) {
-            commandServer?.startOrReloadService(config, OverrideOptions())
+        commandServer?.let {
+            it.startOrReloadService(config, OverrideOptions())
             return
         }
 
@@ -88,24 +93,27 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         cacheDir.mkdirs()
         workingDir.mkdirs()
 
-        val setupOptions = SetupOptions().apply {
-            basePath = filesDir.absolutePath
-            workingPath = workingDir.absolutePath
-            tempPath = cacheDir.absolutePath
-            commandServerListenPort = 0
-            commandServerSecret = ""
-            debug = BuildConfig.DEBUG
-            appVersion = BuildConfig.VERSION_NAME
-            appMarketingVersion = BuildConfig.VERSION_NAME
-            logMaxLines = 2000
+        if (!setupCompleted) {
+            val setupOptions = SetupOptions().apply {
+                basePath = filesDir.absolutePath
+                workingPath = workingDir.absolutePath
+                tempPath = cacheDir.absolutePath
+                commandServerListenPort = 0
+                commandServerSecret = ""
+                debug = false
+                appVersion = "0.1.0"
+                appMarketingVersion = "0.1.0"
+                logMaxLines = 2000
+            }
+            Libbox.setup(setupOptions)
+            setupCompleted = true
         }
-        Libbox.setup(setupOptions)
 
+        Libbox.checkConfig(config)
         val server = Libbox.newCommandServer(this, this)
         server.start()
         commandServer = server
         try {
-            Libbox.checkConfig(config)
             server.startOrReloadService(config, OverrideOptions())
         } catch (error: Exception) {
             runCatching { server.closeService() }
@@ -115,6 +123,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
     }
 
+    @Synchronized
     private fun stopTunnel() {
         val server = commandServer
         commandServer = null
@@ -155,54 +164,46 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             .setSession("Matin VPN")
             .setMtu(options.mtu)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            builder.setMetered(false)
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
 
-        for (address in options.inet4Address) {
-            builder.addAddress(address.address, address.prefix)
-        }
-        for (address in options.inet6Address) {
-            builder.addAddress(address.address, address.prefix)
-        }
+        options.inet4Address.forEach { builder.addAddress(it.address(), it.prefix()) }
+        options.inet6Address.forEach { builder.addAddress(it.address(), it.prefix()) }
 
         if (options.autoRoute) {
-            if (options.dnsMode != Libbox.DNSModeDisabled) {
-                for (dnsServer in options.dnsServerAddress) {
-                    builder.addDnsServer(dnsServer)
-                }
+            if (options.dnsMode.value != Libbox.DNSModeDisabled) {
+                options.dnsServerAddress.forEach { builder.addDnsServer(it) }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val v4Routes = options.inet4RouteAddress
                 if (v4Routes.isNotEmpty()) {
-                    for (route in v4Routes) builder.addRoute(route.toIpPrefix())
+                    v4Routes.forEach { builder.addRoute(it.toIpPrefix()) }
                 } else if (options.inet4Address.isNotEmpty()) {
                     builder.addRoute("0.0.0.0", 0)
                 }
 
                 val v6Routes = options.inet6RouteAddress
                 if (v6Routes.isNotEmpty()) {
-                    for (route in v6Routes) builder.addRoute(route.toIpPrefix())
+                    v6Routes.forEach { builder.addRoute(it.toIpPrefix()) }
                 } else if (options.inet6Address.isNotEmpty()) {
                     builder.addRoute("::", 0)
                 }
 
-                for (route in options.inet4RouteExcludeAddress) builder.excludeRoute(route.toIpPrefix())
-                for (route in options.inet6RouteExcludeAddress) builder.excludeRoute(route.toIpPrefix())
+                options.inet4RouteExcludeAddress.forEach { builder.excludeRoute(it.toIpPrefix()) }
+                options.inet6RouteExcludeAddress.forEach { builder.excludeRoute(it.toIpPrefix()) }
             } else {
-                for (route in options.inet4RouteRange) builder.addRoute(route.address, route.prefix)
-                for (route in options.inet6RouteRange) builder.addRoute(route.address, route.prefix)
+                options.inet4RouteRange.forEach { builder.addRoute(it.address(), it.prefix()) }
+                options.inet6RouteRange.forEach { builder.addRoute(it.address(), it.prefix()) }
             }
 
-            for (packageName in options.includePackage) {
+            options.includePackage.forEach { packageName ->
                 try {
                     builder.addAllowedApplication(packageName)
                 } catch (error: PackageManager.NameNotFoundException) {
                     Log.w(TAG, "Allowed package not found: $packageName", error)
                 }
             }
-            for (packageName in options.excludePackage) {
+            options.excludePackage.forEach { packageName ->
                 try {
                     builder.addDisallowedApplication(packageName)
                 } catch (error: PackageManager.NameNotFoundException) {
@@ -211,12 +212,12 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             }
         }
 
-        if (options.httpProxyEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (options.isHTTPProxyEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setHttpProxy(
                 ProxyInfo.buildDirectProxy(
                     options.httpProxyServer,
                     options.httpProxyServerPort,
-                    options.httpProxyBypassDomain
+                    options.httpProxyBypassDomain.toList()
                 )
             )
         }
@@ -227,8 +228,29 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         return descriptor.fd
     }
 
-    private fun io.nekohasekai.libbox.RoutePrefix.toIpPrefix(): IpPrefix =
-        IpPrefix(InetAddress.getByName(address), prefix)
+    private fun RoutePrefix.toIpPrefix(): IpPrefix =
+        IpPrefix(InetAddress.getByName(address()), prefix())
+
+    private fun RoutePrefixIterator.toList(): List<RoutePrefix> {
+        val values = mutableListOf<RoutePrefix>()
+        while (hasNext()) values += next()
+        return values
+    }
+
+    private fun StringIterator.toList(): List<String> {
+        val values = mutableListOf<String>()
+        while (hasNext()) values += next()
+        return values
+    }
+
+    private fun strings(values: List<String>): StringIterator {
+        val iterator = values.iterator()
+        return object : StringIterator {
+            override fun hasNext(): Boolean = iterator.hasNext()
+            override fun len(): Int = values.size
+            override fun next(): String = iterator.next()
+        }
+    }
 
     override fun autoDetectInterfaceControl(fd: Int) {
         check(protect(fd)) { "محافظت از سوکت VPN برای جلوگیری از حلقهٔ تونل ناموفق بود." }
@@ -244,14 +266,38 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun registerMyInterface(name: String) = Unit
     override fun clearDNSCache() = Unit
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListenerRef?) = Unit
-    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = Unit
+    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListenerRef?) = Unit
     override fun startNeighborMonitor(listener: NeighborUpdateListenerRef?) = Unit
-    override fun closeNeighborMonitor(listener: NeighborUpdateListener) = Unit
+    override fun closeNeighborMonitor(listener: NeighborUpdateListenerRef?) = Unit
     override fun sendNotification(notification: LibboxNotification) = Unit
     override fun cancelNotification(identifier: String, typeID: Int) = Unit
-    override fun readWIFIState(): WIFIState = Libbox.newWIFIState("", "")
+    override fun readWIFIState(): WIFIState = WIFIState("", "")
     override fun localDNSTransport(): LocalDNSTransport? = null
-    override fun getInterfaces(): List<NetworkInterface> = emptyList()
+
+    override fun getInterfaces(): NetworkInterfaceIterator {
+        val interfaces = runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { network ->
+                LibboxNetworkInterface().apply {
+                    index = network.index
+                    mtu = runCatching { network.mtu }.getOrDefault(0)
+                    name = network.name
+                    addresses = strings(network.interfaceAddresses.mapNotNull { address ->
+                        address.address.hostAddress?.let { "$it/${address.networkPrefixLength}" }
+                    })
+                    flags = if (network.isUp) OsConstants.IFF_UP or OsConstants.IFF_RUNNING else 0
+                    type = Libbox.InterfaceTypeOther
+                    dnsServer = strings(emptyList())
+                    gateway = strings(emptyList())
+                    metered = false
+                }
+            }
+        }.getOrDefault(emptyList())
+        val iterator = interfaces.iterator()
+        return object : NetworkInterfaceIterator {
+            override fun hasNext(): Boolean = iterator.hasNext()
+            override fun next(): LibboxNetworkInterface = iterator.next()
+        }
+    }
 
     override fun checkPlatformShell() {
         throw UnsupportedOperationException("قابلیت shell در Matin VPN غیرفعال است.")
@@ -282,7 +328,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun openShellSession(
         user: PlatformUser,
         command: String,
-        environ: List<String>,
+        environ: StringIterator,
         term: String,
         rows: Int,
         cols: Int
@@ -295,17 +341,23 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     }
 
     override fun connectSSHAgent(): Int = -1
-    override fun getSystemProxyStatus(): SystemProxyStatus = SystemProxyStatus(false, false)
+    override fun getSystemProxyStatus(): SystemProxyStatus =
+        SystemProxyStatus().apply { available = false; enabled = false }
+
     override fun serviceReload() {
         activeConfig?.let { commandServer?.startOrReloadService(it, OverrideOptions()) }
     }
+
     override fun serviceStop() = stopTunnel()
+
     override fun setSystemProxyEnabled(enabled: Boolean) {
         if (enabled) throw UnsupportedOperationException("System proxy در این نسخه پشتیبانی نمی‌شود.")
     }
+
     override fun triggerNativeCrash() {
         throw UnsupportedOperationException("Crash trigger غیرفعال است.")
     }
+
     override fun writeDebugMessage(message: String) {
         Log.d(TAG, message.take(1000))
     }
@@ -317,12 +369,13 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 NotificationChannel(CHANNEL_ID, "وضعیت Matin VPN", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-        }.setContentTitle("فیلترشکن متین")
+        }
+        return builder.setContentTitle("فیلترشکن متین")
             .setContentText(message)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setOngoing(true)
@@ -330,8 +383,8 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     }
 
     private fun updateNotification(message: String) {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(message))
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification(message))
     }
 
     companion object {
@@ -340,5 +393,6 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         private const val TAG = "MatinVpnService"
         private const val CHANNEL_ID = "matin_vpn_status"
         private const val NOTIFICATION_ID = 4107
+        @Volatile private var setupCompleted = false
     }
 }
