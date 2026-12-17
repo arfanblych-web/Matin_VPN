@@ -71,7 +71,7 @@ object ProfileConfigBuilder {
             .put("server", uri.host)
             .put("server_port", uri.port)
             .put("uuid", uuid)
-            .put("flow", query["flow"].orEmpty())
+        query["flow"]?.takeIf { it.isNotBlank() }?.let { outbound.put("flow", it) }
         if (security == "tls" || security == "reality") {
             val tls = JSONObject().put("enabled", true)
             query["sni"]?.takeIf { it.isNotBlank() }?.let { tls.put("server_name", it) }
@@ -91,7 +91,7 @@ object ProfileConfigBuilder {
     }
 
     private fun vmess(link: String): JSONObject {
-        val payload = link.removePrefix("vmess://").substringBefore('#')
+        val payload = link.substringAfter("://").substringBefore('#')
         val decoded = decodeBase64(payload)
         val data = JSONObject(decoded)
         val host = data.optString("add")
@@ -126,7 +126,11 @@ object ProfileConfigBuilder {
     }
 
     private fun shadowsocks(link: String): JSONObject {
-        val raw = link.removePrefix("ss://").substringBefore('#').substringBefore('?')
+        val withoutFragment = link.substringAfter("://").substringBefore('#')
+        require(!withoutFragment.substringAfter('?', "").contains("plugin=", true)) {
+            "پلاگین Shadowsocks در این نسخه پشتیبانی نمی‌شود."
+        }
+        val raw = withoutFragment.substringBefore('?')
         val at = raw.lastIndexOf('@')
         val userInfo: String
         val serverPart: String
