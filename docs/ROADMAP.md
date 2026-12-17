@@ -10,7 +10,7 @@
 - [x] ذخیره‌سازی محلی رمزگذاری‌شده با AES-GCM و Android Keystore
 - [x] ثبت نقطهٔ ورود Android VpnService در Manifest
 - [x] ایجاد کلاس پایهٔ MatinVpnService برای مدیریت چرخهٔ عمر سرویس
-- [ ] اتصال هستهٔ واقعی VPN به سرویس
+- [ ] اتصال هستهٔ واقعی VPN به سرویس (تصمیم اولیه: sing-box/libbox؛ جزئیات در docs/ENGINE_INTEGRATION.md)
 - [x] پیاده‌سازی درخواست مجوز سیستمی VPN از کاربر با Activity Result API
 - [ ] کنترل وضعیت واقعی تونل پس از یکپارچه‌سازی موتور VPN
 - [ ] واردکردن پروفایل از QR و کلیپ‌بورد
