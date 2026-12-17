@@ -281,7 +281,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { network ->
                 LibboxNetworkInterface().apply {
                     index = network.index
-                    mtu = runCatching { network.mtu }.getOrDefault(0)
+                    setMTU(runCatching { network.mtu }.getOrDefault(0))
                     name = network.name
                     addresses = strings(network.interfaceAddresses.mapNotNull { address ->
                         address.address.hostAddress?.let { "$it/${address.networkPrefixLength}" }
