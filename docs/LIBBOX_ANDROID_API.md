@@ -148,3 +148,14 @@ https://github.com/arfanblych-web/Matin_VPN/actions/runs/50171913833
 - استخراج امضاهای public API: موفق
 
 این CI فقط artifact و API باینری را بررسی می‌کند؛ هنوز Gradle dependency اضافه نشده و build اپ یا اتصال واقعی آزمایش نشده است.
+
+
+## اصلاح وضعیت پس از CI و استخراج API
+
+بخش‌های قدیمی‌تر این سند که می‌گویند AAR هنوز دریافت نشده یا امضاهای API استخراج نشده‌اند، با نتایج CI مورخ 2026-12-18 superseded شده‌اند:
+- AAR 1.14.9 در GitHub Actions دانلود شده و checksum آن تأیید شده است.
+- چهار ABI در AAR شناسایی شده‌اند: arm64-v8a، armeabi-v7a، x86 و x86_64.
+- امضاهای public API کلاس‌های اصلی با javap استخراج شده‌اند.
+- گزارش قابل مشاهده: https://github.com/arfanblych-web/Matin_VPN/actions/runs/50172076275
+
+با این حال، این موارد هنوز انجام نشده‌اند: افزودن AAR به dependency اپ، نوشتن PlatformInterface adapter، تبدیل پروفایل‌ها، Gradle build و تست اتصال واقعی. برای قرارداد adapter به docs/PLATFORM_ADAPTER_PLAN.md مراجعه شود.
