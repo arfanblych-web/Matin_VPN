@@ -166,44 +166,44 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
 
-        options.inet4Address.forEach { builder.addAddress(it.address(), it.prefix()) }
-        options.inet6Address.forEach { builder.addAddress(it.address(), it.prefix()) }
+        options.inet4Address.toList().forEach { builder.addAddress(it.address(), it.prefix()) }
+        options.inet6Address.toList().forEach { builder.addAddress(it.address(), it.prefix()) }
 
         if (options.autoRoute) {
             if (options.dnsMode.value != Libbox.DNSModeDisabled) {
-                options.dnsServerAddress.forEach { builder.addDnsServer(it) }
+                options.dnsServerAddress.toList().forEach { builder.addDnsServer(it) }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val v4Routes = options.inet4RouteAddress
+                val v4Routes = options.inet4RouteAddress.toList()
                 if (v4Routes.isNotEmpty()) {
                     v4Routes.forEach { builder.addRoute(it.toIpPrefix()) }
                 } else if (options.inet4Address.isNotEmpty()) {
                     builder.addRoute("0.0.0.0", 0)
                 }
 
-                val v6Routes = options.inet6RouteAddress
+                val v6Routes = options.inet6RouteAddress.toList()
                 if (v6Routes.isNotEmpty()) {
                     v6Routes.forEach { builder.addRoute(it.toIpPrefix()) }
                 } else if (options.inet6Address.isNotEmpty()) {
                     builder.addRoute("::", 0)
                 }
 
-                options.inet4RouteExcludeAddress.forEach { builder.excludeRoute(it.toIpPrefix()) }
-                options.inet6RouteExcludeAddress.forEach { builder.excludeRoute(it.toIpPrefix()) }
+                options.inet4RouteExcludeAddress.toList().forEach { builder.excludeRoute(it.toIpPrefix()) }
+                options.inet6RouteExcludeAddress.toList().forEach { builder.excludeRoute(it.toIpPrefix()) }
             } else {
-                options.inet4RouteRange.forEach { builder.addRoute(it.address(), it.prefix()) }
-                options.inet6RouteRange.forEach { builder.addRoute(it.address(), it.prefix()) }
+                options.inet4RouteRange.toList().forEach { builder.addRoute(it.address(), it.prefix()) }
+                options.inet6RouteRange.toList().forEach { builder.addRoute(it.address(), it.prefix()) }
             }
 
-            options.includePackage.forEach { packageName ->
+            options.includePackage.toList().forEach { packageName ->
                 try {
                     builder.addAllowedApplication(packageName)
                 } catch (error: PackageManager.NameNotFoundException) {
                     Log.w(TAG, "Allowed package not found: $packageName", error)
                 }
             }
-            options.excludePackage.forEach { packageName ->
+            options.excludePackage.toList().forEach { packageName ->
                 try {
                     builder.addDisallowedApplication(packageName)
                 } catch (error: PackageManager.NameNotFoundException) {
@@ -212,7 +212,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             }
         }
 
-        if (options.isHTTPProxyEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (options.isHTTPProxyEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setHttpProxy(
                 ProxyInfo.buildDirectProxy(
                     options.httpProxyServer,
