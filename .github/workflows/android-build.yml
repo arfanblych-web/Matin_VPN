@@ -45,6 +45,16 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Download and verify libbox 1.14.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          curl --fail --location --retry 3 \
+            "https://github.com/singbox-android/libbox/releases/download/1.14.9/libbox.aar" \
+            --output app/libs/libbox.aar
+          echo "762fc56f5be9664cdd7783ce9296d2452c74d4cb3619f93abf3801f4b091dbac  app/libs/libbox.aar" | sha256sum --check -
+
       - name: Assemble debug APK
         run: gradle --no-daemon --stacktrace :app:assembleDebug
 
