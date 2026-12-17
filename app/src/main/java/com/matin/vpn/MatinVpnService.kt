@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Build
@@ -37,6 +39,9 @@ import io.nekohasekai.libbox.SystemProxyStatus
 import io.nekohasekai.libbox.TunOptions
 import io.nekohasekai.libbox.WIFIState
 import java.net.InetAddress
+import java.net.NetworkInterface as JavaNetworkInterface
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Android TUN adapter and sing-box runtime owner.
@@ -48,6 +53,8 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     private var tunDescriptor: ParcelFileDescriptor? = null
     private var commandServer: CommandServer? = null
     @Volatile private var activeConfig: String? = null
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    private val networkCallbacks = ConcurrentHashMap<InterfaceUpdateListener, ConnectivityManager.NetworkCallback>()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -137,6 +144,8 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             runCatching { server.close() }
                 .onFailure { Log.w(TAG, "Command server close failed", it) }
         }
+        networkCallbacks.keys.toList().forEach { listener -> closeDefaultInterfaceMonitor(listener) }
+        runCatching { setUnderlyingNetworks(null) }
         closeTun()
         activeConfig = null
         if (wasActive) publishStatus("قطع", "اتصال VPN متوقف شد.")
@@ -170,6 +179,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             .setMtu(options.mtu)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+        setUnderlyingNetworks(underlyingNetwork()?.let { arrayOf(it) })
 
         val inet4Addresses = options.inet4Address.toList()
         val inet6Addresses = options.inet6Address.toList()
@@ -272,8 +282,61 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun tailscaleHostname(): String = Build.MODEL ?: "Android"
     override fun registerMyInterface(name: String) = Unit
     override fun clearDNSCache() = Unit
-    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = Unit
-    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = Unit
+    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+        closeDefaultInterfaceMonitor(listener)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = refreshDefaultInterface(listener)
+            override fun onLost(network: Network) = refreshDefaultInterface(listener)
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+                refreshDefaultInterface(listener)
+            override fun onLinkPropertiesChanged(network: Network, properties: android.net.LinkProperties) =
+                refreshDefaultInterface(listener)
+        }
+        try {
+            networkCallbacks[listener] = callback
+            connectivity.registerDefaultNetworkCallback(callback)
+            refreshDefaultInterface(listener)
+        } catch (error: Exception) {
+            networkCallbacks.remove(listener)
+            Log.e(TAG, "Could not register default network monitor", error)
+            throw error
+        }
+    }
+
+    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+        networkCallbacks.remove(listener)?.let { callback ->
+            runCatching { connectivity.unregisterNetworkCallback(callback) }
+                .onFailure { Log.w(TAG, "Could not unregister default network monitor", it) }
+        }
+    }
+
+    private fun refreshDefaultInterface(listener: InterfaceUpdateListener) {
+        val network = underlyingNetwork()
+        if (network == null) {
+            runCatching { setUnderlyingNetworks(null) }
+            listener.updateDefaultInterface("", 0, false, false)
+            return
+        }
+        val properties = connectivity.getLinkProperties(network) ?: return
+        val name = properties.interfaceName ?: return
+        val index = runCatching { JavaNetworkInterface.getByName(name)?.index ?: 0 }.getOrDefault(0)
+        val capabilities = connectivity.getNetworkCapabilities(network)
+        val expensive = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false
+        runCatching { setUnderlyingNetworks(arrayOf(network)) }
+            .onFailure { Log.w(TAG, "Could not update VPN underlying network", it) }
+        runCatching { listener.updateDefaultInterface(name, index, expensive, false) }
+            .onFailure { Log.w(TAG, "Could not notify libbox about default network", it) }
+    }
+
+    private fun underlyingNetwork(): Network? {
+        val candidates = runCatching { connectivity.allNetworks.toList() }.getOrDefault(emptyList())
+        return candidates.firstOrNull { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network)
+            capabilities != null &&
+                !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+    }
     override fun startNeighborMonitor(listener: NeighborUpdateListener) = Unit
     override fun closeNeighborMonitor(listener: NeighborUpdateListener) = Unit
     override fun sendNotification(notification: LibboxNotification) = Unit
@@ -282,23 +345,39 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun localDNSTransport(): LocalDNSTransport? = null
 
     override fun getInterfaces(): NetworkInterfaceIterator {
-        val interfaces = runCatching {
-            java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { network ->
+        val javaInterfaces = runCatching {
+            Collections.list(JavaNetworkInterface.getNetworkInterfaces())
+        }.getOrDefault(emptyList())
+        val interfaces = runCatching { connectivity.allNetworks.toList() }
+            .getOrDefault(emptyList())
+            .mapNotNull { network ->
+                val capabilities = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
+                val properties = connectivity.getLinkProperties(network) ?: return@mapNotNull null
+                val name = properties.interfaceName ?: return@mapNotNull null
+                val javaInterface = javaInterfaces.firstOrNull { it.name == name } ?: return@mapNotNull null
                 LibboxNetworkInterface().apply {
-                    setIndex(network.index)
-                    setMTU(runCatching { network.mtu }.getOrDefault(0))
-                    setName(network.name)
-                    setAddresses(strings(network.interfaceAddresses.mapNotNull { address ->
-                        address.address.hostAddress?.let { "$it/${address.networkPrefixLength}" }
+                    setIndex(javaInterface.index)
+                    setMTU(runCatching { javaInterface.mtu }.getOrDefault(1500))
+                    setName(name)
+                    setAddresses(strings(properties.linkAddresses.map {
+                        "\${it.address.hostAddress}/\${it.prefixLength}"
                     }))
-                    setFlags(if (network.isUp) OsConstants.IFF_UP or OsConstants.IFF_RUNNING else 0)
-                    setType(Libbox.InterfaceTypeOther)
-                    setDNSServer(strings(emptyList()))
-                    setGateway(strings(emptyList()))
-                    setMetered(false)
+                    setFlags(if (runCatching { javaInterface.isUp }.getOrDefault(false)) {
+                        OsConstants.IFF_UP or OsConstants.IFF_RUNNING
+                    } else 0)
+                    setType(when {
+                        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Libbox.InterfaceTypeWIFI
+                        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Libbox.InterfaceTypeCellular
+                        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Libbox.InterfaceTypeEthernet
+                        else -> Libbox.InterfaceTypeOther
+                    })
+                    setDNSServer(strings(properties.dnsServers.mapNotNull { it.hostAddress }))
+                    setGateway(strings(properties.routes.filter { it.destination.prefixLength == 0 }
+                        .mapNotNull { it.gateway?.hostAddress }))
+                    setMetered(!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
                 }
             }
-        }.getOrDefault(emptyList())
         val iterator = interfaces.iterator()
         return object : NetworkInterfaceIterator {
             override fun hasNext(): Boolean = iterator.hasNext()
