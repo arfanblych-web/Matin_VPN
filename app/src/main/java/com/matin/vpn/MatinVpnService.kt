@@ -280,17 +280,17 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         val interfaces = runCatching {
             java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { network ->
                 LibboxNetworkInterface().apply {
-                    index = network.index
+                    setIndex(network.index)
                     setMTU(runCatching { network.mtu }.getOrDefault(0))
-                    name = network.name
-                    addresses = strings(network.interfaceAddresses.mapNotNull { address ->
+                    setName(network.name)
+                    setAddresses(strings(network.interfaceAddresses.mapNotNull { address ->
                         address.address.hostAddress?.let { "$it/${address.networkPrefixLength}" }
-                    })
-                    flags = if (network.isUp) OsConstants.IFF_UP or OsConstants.IFF_RUNNING else 0
-                    type = Libbox.InterfaceTypeOther
-                    dnsServer = strings(emptyList())
-                    gateway = strings(emptyList())
-                    metered = false
+                    }))
+                    setFlags(if (network.isUp) OsConstants.IFF_UP or OsConstants.IFF_RUNNING else 0)
+                    setType(Libbox.InterfaceTypeOther)
+                    setDNSServer(strings(emptyList()))
+                    setGateway(strings(emptyList()))
+                    setMetered(false)
                 }
             }
         }.getOrDefault(emptyList())
