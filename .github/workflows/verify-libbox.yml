@@ -1,0 +1,43 @@
+name: Verify libbox release artifact
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/verify-libbox.yml"
+      - "docs/LIBBOX_ANDROID_API.md"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-libbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download pinned libbox release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/libbox
+          curl --fail --location --retry 3 \
+            "https://github.com/singbox-android/libbox/releases/download/1.14.9/libbox.aar" \
+            --output build/libbox/libbox.aar
+
+      - name: Verify SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "762fc56f5be9664cdd7783ce9296d2452c74d4cb3619f93abf3801f4b091dbac  build/libbox/libbox.aar" | sha256sum --check -
+
+      - name: Inspect AAR structure and native ABIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -t build/libbox/libbox.aar
+          echo "AAR entries:"
+          unzip -Z1 build/libbox/libbox.aar | sort
+          echo "Native library ABIs:"
+          unzip -Z1 build/libbox/libbox.aar | awk -F/ '$1 == "jni" && $2 != "" { print $2 }' | sort -u
+          echo "Embedded class files:"
+          unzip -Z1 build/libbox/libbox.aar | grep -E '(^classes.jar$|\.jar$)' || true
