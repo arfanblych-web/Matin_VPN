@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,9 +51,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MatinVpnScreen() {
+    val context = LocalContext.current
+    val profileStore = remember(context) { ProfileStore(context) }
     var profileInput by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("برای شروع، لینک پروفایل خود را وارد کنید.") }
-    val profiles = remember { mutableStateListOf<String>() }
+    var message by remember { mutableStateOf("پروفایل‌ها به‌صورت رمزگذاری‌شده روی دستگاه نگهداری می‌شوند.") }
+    val profiles = remember(profileStore) {
+        mutableStateListOf<String>().apply { addAll(profileStore.load()) }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -62,12 +69,11 @@ private fun MatinVpnScreen() {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
-            ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(22.dp),
+                    modifier = Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -75,7 +81,7 @@ private fun MatinVpnScreen() {
                     Text("MATIN VPN", fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text("فیلترشکن متین", fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                    Text("مدیریت پروفایل‌های اتصال",
+                    Text("مدیریت امن پروفایل‌های اتصال",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     Card(
@@ -88,13 +94,13 @@ private fun MatinVpnScreen() {
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text("●", fontSize = 36.sp, color = MaterialTheme.colorScheme.primary)
-                            Text("آماده اتصال نیست", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            Text("اتصال هنوز فعال نیست", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(6.dp))
-                            Text("هسته VPN و سرویس تونل هنوز به برنامه متصل نشده‌اند.",
+                            Text("برای اتصال واقعی، موتور VPN و سرویس تونل باید اضافه و آزمایش شوند.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(12.dp))
                             Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                                Text("اتصال (به‌زودی)")
+                                Text("اتصال (در دست توسعه)")
                             }
                         }
                     }
@@ -117,28 +123,36 @@ private fun MatinVpnScreen() {
                                 candidate.startsWith("vmess://", true) ||
                                 candidate.startsWith("ss://", true)
 
-                            message = when {
-                                candidate.isEmpty() -> "ابتدا لینک پروفایل را وارد کنید."
-                                !supported -> "فرمت پشتیبانی نمی‌شود. لینک باید با vless://، vmess:// یا ss:// شروع شود."
-                                profiles.contains(candidate) -> "این پروفایل قبلاً اضافه شده است."
+                            when {
+                                candidate.isEmpty() ->
+                                    message = "ابتدا لینک پروفایل را وارد کنید."
+                                !supported ->
+                                    message = "فرمت پشتیبانی نمی‌شود. از vless://، vmess:// یا ss:// استفاده کنید."
+                                profiles.contains(candidate) ->
+                                    message = "این پروفایل قبلاً اضافه شده است."
                                 else -> {
-                                    profiles.add(candidate)
-                                    profileInput = ""
-                                    "پروفایل به فهرست موقت برنامه اضافه شد."
+                                    val updated = profiles.toList() + candidate
+                                    if (profileStore.save(updated)) {
+                                        profiles.add(candidate)
+                                        profileInput = ""
+                                        message = "پروفایل با رمزگذاری ذخیره شد."
+                                    } else {
+                                        message = "ذخیره امن انجام نشد؛ دوباره تلاش کنید."
+                                    }
                                 }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("افزودن پروفایل")
+                        Text("افزودن و ذخیره امن")
                     }
 
                     Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
 
                     if (profiles.isNotEmpty()) {
-                        Text("پروفایل‌های اضافه‌شده (" + profiles.size + ")",
+                        Text("پروفایل‌های ذخیره‌شده (" + profiles.size + ")",
                             modifier = Modifier.fillMaxWidth(), fontWeight = FontWeight.Bold)
-                        profiles.forEachIndexed { index, savedProfile ->
+                        profiles.toList().forEachIndexed { index, savedProfile ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -154,8 +168,13 @@ private fun MatinVpnScreen() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                                     }
                                     OutlinedButton(onClick = {
-                                        profiles.remove(savedProfile)
-                                        message = "پروفایل حذف شد."
+                                        val updated = profiles.toList().filterNot { it == savedProfile }
+                                        if (profileStore.save(updated)) {
+                                            profiles.remove(savedProfile)
+                                            message = "پروفایل حذف شد."
+                                        } else {
+                                            message = "حذف ذخیره نشد؛ دوباره تلاش کنید."
+                                        }
                                     }) {
                                         Text("حذف")
                                     }
@@ -164,8 +183,7 @@ private fun MatinVpnScreen() {
                         }
                     }
 
-                    Spacer(Modifier.weight(1f))
-                    Text("Matin VPN • نسخه 0.2.0", fontSize = 12.sp,
+                    Text("Matin VPN • نسخه 0.3.0", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
