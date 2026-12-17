@@ -1,8 +1,12 @@
 package com.matin.vpn
 
+import android.app.Activity
+import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +62,15 @@ private fun MatinVpnScreen() {
     val profiles = remember(profileStore) {
         mutableStateListOf<String>().apply { addAll(profileStore.load()) }
     }
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        message = if (result.resultCode == Activity.RESULT_OK) {
+            "مجوز VPN صادر شد؛ اما موتور اتصال هنوز اضافه نشده است."
+        } else {
+            "درخواست مجوز VPN لغو شد. برای استفاده از تونل در آینده، این مجوز لازم است."
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -94,13 +107,23 @@ private fun MatinVpnScreen() {
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text("●", fontSize = 36.sp, color = MaterialTheme.colorScheme.primary)
-                            Text("اتصال هنوز فعال نیست", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            Text("موتور اتصال هنوز فعال نیست", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(6.dp))
-                            Text("برای اتصال واقعی، موتور VPN و سرویس تونل باید اضافه و آزمایش شوند.",
+                            Text("می‌توانید مجوز سیستمی VPN را آماده کنید. دریافت مجوز به‌تنهایی به معنی اتصال نیست.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(12.dp))
-                            Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                                Text("اتصال (در دست توسعه)")
+                            Button(
+                                onClick = {
+                                    val permissionIntent = VpnService.prepare(context)
+                                    if (permissionIntent == null) {
+                                        message = "مجوز VPN از قبل صادر شده است؛ موتور اتصال هنوز اضافه نشده است."
+                                    } else {
+                                        vpnPermissionLauncher.launch(permissionIntent)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("بررسی و درخواست مجوز VPN")
                             }
                         }
                     }
