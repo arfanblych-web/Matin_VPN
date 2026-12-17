@@ -72,9 +72,7 @@ object ProfileConfigBuilder {
             .put("server_port", uri.port)
             .put("uuid", uuid)
             .put("flow", query["flow"].orEmpty())
-        if (query["encryption"].isNullOrBlank()) {
-            outbound.put("tls", JSONObject().put("enabled", false))
-        } else if (security == "tls" || security == "reality") {
+        if (security == "tls" || security == "reality") {
             val tls = JSONObject().put("enabled", true)
             query["sni"]?.takeIf { it.isNotBlank() }?.let { tls.put("server_name", it) }
             query["fp"]?.takeIf { it.isNotBlank() }?.let {
