@@ -166,8 +166,10 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
 
-        options.inet4Address.toList().forEach { builder.addAddress(it.address(), it.prefix()) }
-        options.inet6Address.toList().forEach { builder.addAddress(it.address(), it.prefix()) }
+        val inet4Addresses = options.inet4Address.toList()
+        val inet6Addresses = options.inet6Address.toList()
+        inet4Addresses.forEach { builder.addAddress(it.address(), it.prefix()) }
+        inet6Addresses.forEach { builder.addAddress(it.address(), it.prefix()) }
 
         if (options.autoRoute) {
             if (options.dnsMode.value != Libbox.DNSModeDisabled) {
@@ -178,14 +180,14 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 val v4Routes = options.inet4RouteAddress.toList()
                 if (v4Routes.isNotEmpty()) {
                     v4Routes.forEach { builder.addRoute(it.toIpPrefix()) }
-                } else if (options.inet4Address.isNotEmpty()) {
+                } else if (inet4Addresses.isNotEmpty()) {
                     builder.addRoute("0.0.0.0", 0)
                 }
 
                 val v6Routes = options.inet6RouteAddress.toList()
                 if (v6Routes.isNotEmpty()) {
                     v6Routes.forEach { builder.addRoute(it.toIpPrefix()) }
-                } else if (options.inet6Address.isNotEmpty()) {
+                } else if (inet6Addresses.isNotEmpty()) {
                     builder.addRoute("::", 0)
                 }
 
