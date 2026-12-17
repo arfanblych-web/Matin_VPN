@@ -64,6 +64,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
 
         startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی اتصال"))
+        publishStatus("در حال اتصال", "در حال بررسی پروفایل و راه‌اندازی موتور VPN...")
         Thread({
             try {
                 check(prepare(this) == null) { "مجوز VPN صادر نشده است." }
@@ -71,9 +72,11 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 startCore(config)
                 activeConfig = config
                 updateNotification("هسته VPN راه‌اندازی شد")
+                publishStatus("هسته فعال", "موتور sing-box اجرا شد؛ دسترسی واقعی اینترنت هنوز باید با سرور معتبر بررسی شود.")
                 Log.i(TAG, "sing-box service started")
             } catch (error: Exception) {
                 Log.e(TAG, "VPN startup failed", error)
+                publishStatus("خطا", error.message ?: "راه‌اندازی VPN ناموفق بود.")
                 updateNotification("اتصال ناموفق: ${error.message ?: "خطای نامشخص"}")
                 stopTunnel()
                 stopSelf(startId)
@@ -125,6 +128,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
 
     @Synchronized
     private fun stopTunnel() {
+        val wasActive = activeConfig != null
         val server = commandServer
         commandServer = null
         if (server != null) {
@@ -135,6 +139,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
         closeTun()
         activeConfig = null
+        if (wasActive) publishStatus("قطع", "اتصال VPN متوقف شد.")
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
@@ -364,6 +369,13 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         Log.d(TAG, message.take(1000))
     }
 
+    private fun publishStatus(status: String, message: String) {
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).apply {
+            putExtra(EXTRA_STATUS, status)
+            putExtra(EXTRA_MESSAGE, message)
+        })
+    }
+
     private fun buildNotification(message: String): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -392,6 +404,9 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     companion object {
         const val EXTRA_PROFILE = "com.matin.vpn.PROFILE"
         const val ACTION_STOP = "com.matin.vpn.STOP"
+        const val ACTION_STATUS = "com.matin.vpn.STATUS"
+        const val EXTRA_STATUS = "com.matin.vpn.STATUS_VALUE"
+        const val EXTRA_MESSAGE = "com.matin.vpn.STATUS_MESSAGE"
         private const val TAG = "MatinVpnService"
         private const val CHANNEL_ID = "matin_vpn_status"
         private const val NOTIFICATION_ID = 4107
