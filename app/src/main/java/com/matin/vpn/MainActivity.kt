@@ -1,6 +1,8 @@
 package com.matin.vpn
 
 import android.app.Activity
+import android.content.Intent
+import android.os.Build
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -61,13 +63,29 @@ private fun MatinVpnScreen() {
     val profiles = remember(profileStore) {
         mutableStateListOf<String>().apply { addAll(profileStore.load()) }
     }
+
+    fun startVpn(profile: String) {
+        val serviceIntent = Intent(context, MatinVpnService::class.java)
+            .putExtra(MatinVpnService.EXTRA_PROFILE, profile)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(serviceIntent)
+        } else {
+            context.startService(serviceIntent)
+        }
+        message = "درخواست اتصال ارسال شد؛ در حال راه‌اندازی موتور VPN..."
+    }
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        message = if (result.resultCode == Activity.RESULT_OK) {
-            "مجوز VPN صادر شد؛ اما موتور اتصال هنوز اضافه نشده است."
+        if (result.resultCode == Activity.RESULT_OK) {
+            val selectedProfile = profiles.lastOrNull()
+            if (selectedProfile != null) {
+                startVpn(selectedProfile)
+            } else {
+                message = "ابتدا یک پروفایل معتبر اضافه کنید."
+            }
         } else {
-            "درخواست مجوز VPN لغو شد. برای استفاده از تونل در آینده، این مجوز لازم است."
+            message = "درخواست مجوز VPN لغو شد."
         }
     }
 
@@ -106,23 +124,37 @@ private fun MatinVpnScreen() {
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text("●", fontSize = 36.sp, color = MaterialTheme.colorScheme.primary)
-                            Text("موتور اتصال هنوز فعال نیست", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            Text("اتصال با موتور sing-box", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(6.dp))
-                            Text("می‌توانید مجوز سیستمی VPN را آماده کنید. دریافت مجوز به‌تنهایی به معنی اتصال نیست.",
+                            Text("یک پروفایل معتبر VLESS، VMess یا Shadowsocks انتخاب و به موتور VPN ارسال می‌شود.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(12.dp))
                             Button(
                                 onClick = {
-                                    val permissionIntent = VpnService.prepare(context)
-                                    if (permissionIntent == null) {
-                                        message = "مجوز VPN از قبل صادر شده است؛ موتور اتصال هنوز اضافه نشده است."
+                                    val selectedProfile = profiles.lastOrNull()
+                                    if (selectedProfile == null) {
+                                        message = "ابتدا لینک پروفایل سرور را اضافه کنید."
                                     } else {
-                                        vpnPermissionLauncher.launch(permissionIntent)
+                                        val permissionIntent = VpnService.prepare(context)
+                                        if (permissionIntent == null) {
+                                            startVpn(selectedProfile)
+                                        } else {
+                                            vpnPermissionLauncher.launch(permissionIntent)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("بررسی و درخواست مجوز VPN")
+                                Text("اتصال به آخرین پروفایل")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    context.stopService(Intent(context, MatinVpnService::class.java))
+                                    message = "درخواست قطع VPN ارسال شد."
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("قطع اتصال")
                             }
                         }
                     }
