@@ -47,16 +47,19 @@ jobs:
         run: |
           set -euo pipefail
           unzip -p build/libbox/libbox.aar classes.jar > build/libbox/classes.jar
-          jar tf build/libbox/classes.jar | grep '^io/nekohasekai/libbox/.*\.class$' | sort > build/libbox/libbox-classes.txt
-          echo "Relevant API classes:"
-          grep -E '(Libbox|PlatformInterface|CommandServer|SetupOptions|TunOptions|OverrideOptions|ServiceOptions)' build/libbox/libbox-classes.txt || true
-          while IFS= read -r entry; do
-            class_name="${entry%.class}"
-            class_name="${class_name//\//.}"
-            case "$class_name" in
-              *Libbox*|*PlatformInterface*|*CommandServer*|*SetupOptions*|*TunOptions*|*OverrideOptions*|*ServiceOptions*)
-                echo "===== $class_name ====="
-                javap -classpath build/libbox/classes.jar -public "$class_name" || true
-                ;;
-            esac
-          done < build/libbox/libbox-classes.txt
+          echo "Selected public API signatures:"
+          for class_name in \
+            io.nekohasekai.libbox.Libbox \
+            io.nekohasekai.libbox.PlatformInterface \
+            io.nekohasekai.libbox.CommandServer \
+            io.nekohasekai.libbox.CommandServerHandler \
+            io.nekohasekai.libbox.SetupOptions \
+            io.nekohasekai.libbox.TunOptions \
+            io.nekohasekai.libbox.OverrideOptions \
+            io.nekohasekai.libbox.RoutePrefixIterator \
+            io.nekohasekai.libbox.StringIterator \
+            io.nekohasekai.libbox.StringBox \
+            io.nekohasekai.libbox.SystemProxyStatus; do
+            echo "===== $class_name ====="
+            javap -classpath build/libbox/classes.jar -public "$class_name"
+          done
