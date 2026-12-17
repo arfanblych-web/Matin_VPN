@@ -115,3 +115,36 @@
 - کتابخانه‌های native برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` در فایل وجود دارند.
 
 گردش‌کار سپس گسترش یافت تا امضاهای API عمومی را مستقیماً از `classes.jar` با `javap` استخراج کند. اجرای دوم برای این مرحله هنوز در انتظار است؛ بنابراین تا دریافت خروجی آن، امضای دقیق API را مبنای کدنویسی قرار نمی‌دهیم.
+
+
+## نتیجهٔ استخراج امضای API از AAR واقعی 1.14.9
+
+در اجرای موفق GitHub Actions، فایل `classes.jar` از همان AAR دانلودشده استخراج شد و با `javap -public` بررسی شد. بنابراین موارد زیر از باینری واقعی تأیید شده‌اند، نه صرفاً از نمونهٔ upstream:
+
+- `CommandServer(CommandServerHandler, PlatformInterface)`
+- `CommandServer.start()`
+- `CommandServer.startOrReloadService(String, OverrideOptions)`
+- `CommandServer.closeService()`
+- `CommandServer.close()`
+- `PlatformInterface.openTun(TunOptions): int`
+- `SetupOptions` دارای سازندهٔ بدون آرگومان و setterهای مسیرهای base/working/temp، پورت/secret سرور فرمان، debug و app version است.
+- `TunOptions` یک interface با getterهای MTU، آدرس‌ها، routeها، DNS، autoRoute، strictRoute و تنظیمات HTTP proxy است.
+
+### هشدار مهم دربارهٔ adapter
+
+این نسخهٔ `PlatformInterface` تعداد زیادی متد abstract اجباری دارد؛ از جمله کنترل interface، notification، monitor شبکه، خواندن Wi‑Fi، DNS محلی، owner lookup، bridge و shell. بنابراین یک کلاس Kotlin کوچک که فقط `openTun` را پیاده کند compile نمی‌شود.
+
+برای نسخهٔ پایه باید تمام امضاهای abstract را پیاده‌سازی کنیم؛ قابلیت‌هایی که واقعاً استفاده نمی‌شوند فقط با رفتار امن و سازگار با قرارداد نسخهٔ 1.14.9 پاسخ داده شوند. متدهای مرتبط با Root، shell، bridge و auto-redirect نباید به‌طور تصادفی فعال شوند.
+
+### نتیجهٔ آزمون CI
+
+اجرای workflow:
+https://github.com/arfanblych-web/Matin_VPN/actions/runs/50171913833
+
+- دانلود artifact: موفق
+- تطبیق SHA-256: موفق
+- سلامت آرشیو AAR: موفق
+- ABIهای موجود: `arm64-v8a`، `armeabi-v7a`، `x86`، `x86_64`
+- استخراج امضاهای public API: موفق
+
+این CI فقط artifact و API باینری را بررسی می‌کند؛ هنوز Gradle dependency اضافه نشده و build اپ یا اتصال واقعی آزمایش نشده است.
