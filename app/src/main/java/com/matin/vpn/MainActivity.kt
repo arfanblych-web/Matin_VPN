@@ -3,13 +3,39 @@ package com.matin.vpn
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -22,64 +48,126 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MatinVpnScreen() {
-    var profile by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("هنوز پروفایلی اضافه نشده است") }
+    var profileInput by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("برای شروع، لینک پروفایل خود را وارد کنید.") }
+    val profiles = remember { mutableStateListOf<String>() }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFF43D19E),
-            background = androidx.compose.ui.graphics.Color(0xFF101820),
-            surface = androidx.compose.ui.graphics.Color(0xFF1A2732)
+            primary = Color(0xFF43D19E),
+            background = Color(0xFF101820),
+            surface = Color(0xFF1A2732)
         )
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
             ) {
-                Spacer(Modifier.height(24.dp))
-                Text("MATIN VPN", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold)
-                Text("فیلترشکن متین", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text("مدیریت امن پروفایل‌های اتصال", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(16.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("●", fontSize = 42.sp, color = MaterialTheme.colorScheme.primary)
-                        Text("هنوز متصل نیستید", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(8.dp))
-                        Text("نسخهٔ اولیه؛ اتصال واقعی هنوز فعال نشده است.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = { message = "اتصال در نسخهٔ بعدی و پس از افزودن هستهٔ VPN فعال می‌شود." },
-                            enabled = false, modifier = Modifier.fillMaxWidth()) {
-                            Text("اتصال")
+                    Spacer(Modifier.height(12.dp))
+                    Text("MATIN VPN", fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("فیلترشکن متین", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                    Text("مدیریت پروفایل‌های اتصال",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("●", fontSize = 36.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("آماده اتصال نیست", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(6.dp))
+                            Text("هسته VPN و سرویس تونل هنوز به برنامه متصل نشده‌اند.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                                Text("اتصال (به‌زودی)")
+                            }
                         }
                     }
+
+                    OutlinedTextField(
+                        value = profileInput,
+                        onValueChange = { profileInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("لینک پروفایل") },
+                        placeholder = { Text("vless:// ، vmess:// یا ss://") },
+                        minLines = 2,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+
+                    Button(
+                        onClick = {
+                            val candidate = profileInput.trim()
+                            val supported = candidate.startsWith("vless://", true) ||
+                                candidate.startsWith("vmess://", true) ||
+                                candidate.startsWith("ss://", true)
+
+                            message = when {
+                                candidate.isEmpty() -> "ابتدا لینک پروفایل را وارد کنید."
+                                !supported -> "فرمت پشتیبانی نمی‌شود. لینک باید با vless://، vmess:// یا ss:// شروع شود."
+                                profiles.contains(candidate) -> "این پروفایل قبلاً اضافه شده است."
+                                else -> {
+                                    profiles.add(candidate)
+                                    profileInput = ""
+                                    "پروفایل به فهرست موقت برنامه اضافه شد."
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("افزودن پروفایل")
+                    }
+
+                    Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+
+                    if (profiles.isNotEmpty()) {
+                        Text("پروفایل‌های اضافه‌شده (" + profiles.size + ")",
+                            modifier = Modifier.fillMaxWidth(), fontWeight = FontWeight.Bold)
+                        profiles.forEachIndexed { index, savedProfile ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("پروفایل " + (index + 1), fontWeight = FontWeight.SemiBold)
+                                        Text(savedProfile.substringBefore("://").uppercase(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(onClick = {
+                                        profiles.remove(savedProfile)
+                                        message = "پروفایل حذف شد."
+                                    }) {
+                                        Text("حذف")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+                    Text("Matin VPN • نسخه 0.2.0", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                OutlinedTextField(
-                    value = profile,
-                    onValueChange = { profile = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("لینک پروفایل (VLESS / VMess / Shadowsocks)") },
-                    minLines = 2
-                )
-                Button(
-                    onClick = {
-                        message = if (profile.isBlank()) "ابتدا لینک پروفایل را وارد کنید."
-                        else "ورود پروفایل در حال توسعه است؛ اطلاعات هنوز ذخیره نشده است."
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("افزودن پروفایل") }
-                Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                Text("Matin VPN • نسخه 0.1.0", fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
