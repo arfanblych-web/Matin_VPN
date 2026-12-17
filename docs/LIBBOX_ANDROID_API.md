@@ -37,6 +37,29 @@
 نام‌ها و الگوی بالا از سورس رسمی خوانده شده‌اند؛ قبل از نوشتن کد پروژه باید امضای دقیق کلاس‌ها و وابستگی‌های نسخهٔ AAR انتخاب‌شده با همان نسخه تطبیق داده شود.
 
 
+
+## جزئیات تأییدشدهٔ TUN و سرویس
+
+در پیاده‌سازی رسمی `VPNService.openTun(TunOptions)`:
+- مجوز با `VpnService.prepare(this)` در لحظهٔ ساخت TUN دوباره کنترل می‌شود.
+- نشست با `Builder.setSession(...)` و MTU با `setMtu(options.mtu)` تنظیم می‌شود.
+- آدرس‌های IPv4 و IPv6 از `inet4Address` و `inet6Address` به Builder افزوده می‌شوند.
+- در صورت `autoRoute`، DNSهای تعریف‌شده (مگر DNS غیرفعال باشد) افزوده می‌شوند.
+- مسیرهای IPv4/IPv6، مسیرهای exclude، و بسته‌های مجاز/ممنوع بر اساس `TunOptions` اعمال می‌شوند.
+- در Android 10 به بعد، در صورت پشتیبانی تنظیمات proxy سیستم هم قابل اعمال است.
+- نتیجهٔ `Builder.establish()` باید null-check شود؛ سپس `ParcelFileDescriptor` تا پایان عمر سرویس نگه داشته شود و `fd` آن به libbox برگردد.
+- callback `autoDetectInterfaceControl(fd)` در سرویس VPN رسمی، `VpnService.protect(fd)` را صدا می‌زند تا سوکت خروجی هسته داخل تونل خودش دوباره route نشود.
+
+در `BoxService` رسمی:
+- سرویس با `startForegroundService` شروع می‌شود و notification وضعیت شروع/فعال را نمایش می‌دهد.
+- `setupLibbox()` قبل از `newCommandServer(...)` اجرا می‌شود.
+- بعد از `CommandServer.start()`، متن پیکربندی با `startOrReloadService(content, overrideOptions)` به هسته داده می‌شود.
+- در توقف، ابتدا descriptor بسته می‌شود، سپس `closeService()` و `goClose()` اجرا می‌شوند؛ monitor شبکه و notification نیز جمع می‌شوند.
+- وضعیت Started فقط پس از برگشت موفق راه‌اندازی هسته اعلام می‌شود.
+
+این رفتارها مرجع طراحی هستند، نه پیاده‌سازی منتقل‌شده به Matin VPN. به‌ویژه `TunOptions` باید از config معتبر هسته به‌دست بیاید؛ نباید آدرس، DNS یا routeهای دلخواه و ثابت را به‌جای آن وارد کرد.
+
+
 ## دامنهٔ PlatformInterface
 
 نمونهٔ رسمی نشان می‌دهد `PlatformInterface` فقط `openTun` نیست. adapter رسمی همچنین callbackهایی برای کنترل interface، یافتن مالک اتصال، مانیتور شبکه، فهرست interfaceها، وضعیت Wi‑Fi، DNS محلی و قابلیت‌های پیشرفته‌تر مانند neighbor monitor، shell، bridge و auto-redirect دارد.
