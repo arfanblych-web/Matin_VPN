@@ -5,8 +5,8 @@
 موتور منتخب برای نمونهٔ اولیهٔ اندروید، **sing-box از طریق کتابخانهٔ Android libbox** است.
 
 - مخزن کتابخانه: https://github.com/singbox-android/libbox
-- مختصات Gradle اعلام‌شده در README کتابخانه: `com.github.singbox-android:libbox:1.14.0`
-- کتابخانهٔ Android به‌صورت AAR از GitHub Releases ارائه می‌شود؛ README پروژه توضیح می‌دهد که مصرف‌کنندگان Gradle/JitPack آن را در زمان build دریافت می‌کنند.
+- آخرین انتشار مشاهده‌شده هنگام بررسی: `1.14.9` (تاریخ انتشار 14 دسامبر 2026). README مخزن هنوز نمونهٔ Gradle قدیمی `com.github.singbox-android:libbox:1.14.0` را نشان می‌دهد؛ بنابراین نسخهٔ dependency را بدون آزمون resolve/build ارتقا نمی‌دهیم.
+- کتابخانهٔ Android به‌صورت AAR از GitHub Releases ارائه می‌شود. README مخزن مسیر JitPack را معرفی می‌کند، اما کلاینت رسمی SagerNet در build فعلی خود AAR محلی (`app/libs/libbox.aar`) را مصرف می‌کند. این دو مسیر را نباید بدون آزمون معادل فرض کرد.
 - مخزن کلاینت رسمی اندروید برای مطالعهٔ الگوی پیاده‌سازی: https://github.com/SagerNet/sing-box-for-android
 - مستندات Android: https://sing-box.sagernet.org/en/docs/clients/android/
 
@@ -20,12 +20,18 @@ libbox به‌طور مشخص برای استفاده از sing-box در برن�
 
 ## کارهای لازم پیش از اتصال واقعی
 
-1. تثبیت نسخهٔ libbox و بررسی وجود release/AAR متناظر با tag.
-2. افزودن مخزن Maven/JitPack و dependency به Gradle؛ سپس اجرای build واقعی برای تأیید دریافت AAR و ABIها.
-3. مطالعهٔ API همان نسخه از روی source/Javadoc؛ از حدس‌زدن نام کلاس‌ها و متدها خودداری شود.
+1. تثبیت نسخهٔ libbox؛ انتشار `1.14.9` دیده شده، اما باید سازگاری artifact و API آن با پروژهٔ ما بررسی شود.
+2. انتخاب مسیر دریافت: JitPack مطابق README کتابخانه یا AAR محلی مطابق کلاینت رسمی؛ سپس اجرای build واقعی برای تأیید دریافت artifact و ABIها. تا آن زمان dependency به پروژه اضافه نشود.
+3. مطالعهٔ API همان نسخه از روی `libbox-sources.jar`/نمونهٔ رسمی؛ از حدس‌زدن نام کلاس‌ها و متدها خودداری شود.
 4. طراحی adapter بین پروفایل‌های VLESS/VMess/Shadowsocks و قالب پیکربندی sing-box؛ اعتبارسنجی و خطاهای parse باید روشن باشند.
 5. اتصال descriptor تونل Android به libbox، اجرای سرویس foreground و مدیریت notification، permission، stop/revoke و تغییر شبکه.
 6. آزمایش روی دستگاه واقعی: ترافیک، DNS، IPv6، قطع شبکه، توقف اجباری، مصرف باتری و بازگشت از خطا.
+
+## بررسی سازگاری پروژه
+
+- پروژهٔ Matin VPN از `settings.gradle.kts` با فقط `google()` و `mavenCentral()` استفاده می‌کند؛ JitPack فعلاً در مخازن dependency ثبت نشده است.
+- نسخهٔ فعلی Android Gradle Plugin برابر 8.7.3 و Kotlin برابر 2.0.21 است؛ قبل از افزودن JitPack باید تنظیمات repository در `settings.gradle.kts` تغییر کند.
+- پروژهٔ رسمی Android از فایل AAR محلی استفاده می‌کند؛ بنابراین ساده‌ترین روش قابل بازتولید می‌تواند افزودن AAR release به `app/libs/` باشد، اما فایل باینری باید از release رسمی گرفته و checksum آن بررسی شود.
 
 ## وضعیت فعلی
 
