@@ -49,12 +49,12 @@ jobs:
           unzip -p build/libbox/libbox.aar classes.jar > build/libbox/classes.jar
           jar tf build/libbox/classes.jar | grep '^io/nekohasekai/libbox/.*\.class$' | sort > build/libbox/libbox-classes.txt
           echo "Relevant API classes:"
-          grep -E '(PlatformInterface|CommandServer|SetupOptions|TunOptions|OverrideOptions|ServiceOptions)' build/libbox/libbox-classes.txt || true
+          grep -E '(Libbox|PlatformInterface|CommandServer|SetupOptions|TunOptions|OverrideOptions|ServiceOptions)' build/libbox/libbox-classes.txt || true
           while IFS= read -r entry; do
             class_name="${entry%.class}"
             class_name="${class_name//\//.}"
             case "$class_name" in
-              *PlatformInterface*|*CommandServer*|*SetupOptions*|*TunOptions*|*OverrideOptions*|*ServiceOptions*)
+              *Libbox*|*PlatformInterface*|*CommandServer*|*SetupOptions*|*TunOptions*|*OverrideOptions*|*ServiceOptions*)
                 echo "===== $class_name ====="
                 javap -classpath build/libbox/classes.jar -public "$class_name" || true
                 ;;
