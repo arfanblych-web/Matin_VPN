@@ -111,7 +111,7 @@ private fun MatinVpnScreen() {
                             Text("فیلترشکن متین", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                             Text("اتصال امن، ساده و سریع", color = Muted, fontSize = 13.sp)
                         }
-                        Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Blue, Color(0xFF1552A5)), shape = RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Blue, Color(0xFF1552A5))), contentAlignment = Alignment.Center) {
                             Text("M", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
                         }
                     }
