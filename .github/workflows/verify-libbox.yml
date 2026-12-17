@@ -41,3 +41,22 @@ jobs:
           unzip -Z1 build/libbox/libbox.aar | awk -F/ '$1 == "jni" && $2 != "" { print $2 }' | sort -u
           echo "Embedded class files:"
           unzip -Z1 build/libbox/libbox.aar | grep -E '(^classes.jar$|\.jar$)' || true
+
+      - name: Inspect public libbox Java API
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -p build/libbox/libbox.aar classes.jar > build/libbox/classes.jar
+          jar tf build/libbox/classes.jar | grep '^io/nekohasekai/libbox/.*\.class$' | sort > build/libbox/libbox-classes.txt
+          echo "Relevant API classes:"
+          grep -E '(PlatformInterface|CommandServer|SetupOptions|TunOptions|OverrideOptions|ServiceOptions)' build/libbox/libbox-classes.txt || true
+          while IFS= read -r entry; do
+            class_name="${entry%.class}"
+            class_name="${class_name//\//.}"
+            case "$class_name" in
+              *PlatformInterface*|*CommandServer*|*SetupOptions*|*TunOptions*|*OverrideOptions*|*ServiceOptions*)
+                echo "===== $class_name ====="
+                javap -classpath build/libbox/classes.jar -public "$class_name" || true
+                ;;
+            esac
+          done < build/libbox/libbox-classes.txt
