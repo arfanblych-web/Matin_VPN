@@ -42,15 +42,18 @@ private val Muted = Color(0xFF9BAFC8)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MatinVpnScreen() }
+        val sharedText = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        val sharedProfile = Regex("""(?:vless|vmess|ss)://\S+""", RegexOption.IGNORE_CASE)
+            .find(sharedText)?.value ?: intent?.dataString
+        setContent { MatinVpnScreen(initialProfile = sharedProfile) }
     }
 }
 
 @Composable
-private fun MatinVpnScreen() {
+private fun MatinVpnScreen(initialProfile: String? = null) {
     val context = LocalContext.current
     val profileStore = remember(context) { ProfileStore(context) }
-    var profileInput by remember { mutableStateOf("") }
+    var profileInput by remember(initialProfile) { mutableStateOf(initialProfile.orEmpty()) }
     var message by remember { mutableStateOf("برای شروع، یک پروفایل معتبر اضافه یا انتخاب کنید.") }
     var vpnStatus by remember { mutableStateOf("قطع") }
     var selectedProfile by remember { mutableIntStateOf(0) }
