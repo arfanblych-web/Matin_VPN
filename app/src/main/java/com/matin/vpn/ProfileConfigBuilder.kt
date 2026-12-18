@@ -31,10 +31,16 @@ object ProfileConfigBuilder {
 
         val config = JSONObject()
             .put("log", JSONObject().put("level", "warn"))
+            // sing-box 1.14 removed legacy DNS server objects using "address".
             .put("dns", JSONObject()
                 .put("servers", JSONArray()
-                    .put(JSONObject().put("tag", "dns-remote").put("address", "tls://1.1.1.1"))
-                    .put(JSONObject().put("tag", "dns-local").put("address", "local")))
+                    .put(JSONObject()
+                        .put("type", "tls")
+                        .put("tag", "dns-remote")
+                        .put("server", "1.1.1.1"))
+                    .put(JSONObject()
+                        .put("type", "local")
+                        .put("tag", "dns-local")))
                 .put("final", "dns-remote"))
             .put("inbounds", JSONArray().put(
                 JSONObject()
@@ -42,7 +48,7 @@ object ProfileConfigBuilder {
                     .put("tag", "tun-in")
                     .put("interface_name", "tun0")
                     .put("address", JSONArray().put("172.19.0.1/30").put("fdfe:dcba:9876::1/126"))
-                    .put("mtu", 9000)
+                    .put("mtu", 1500)
                     .put("auto_route", true)
                     .put("strict_route", true)
                     .put("stack", "mixed")
