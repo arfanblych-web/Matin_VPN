@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets
  * a misleading "connected" state.
  */
 object ProfileConfigBuilder {
+    // Build revision: profile import and sing-box 1.14 DNS compatibility.
     fun build(profile: String): String {
         val link = profile.trim()
         require(link.isNotEmpty()) { "پروفایل خالی است." }
