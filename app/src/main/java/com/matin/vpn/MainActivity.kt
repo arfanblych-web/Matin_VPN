@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MatinVpnScreen(initialProfile: String? = null) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val profileStore = remember(context) { ProfileStore(context) }
     var profileInput by remember(initialProfile) { mutableStateOf(initialProfile.orEmpty()) }
     var message by remember { mutableStateOf("برای شروع، یک پروفایل معتبر اضافه یا انتخاب کنید.") }
@@ -179,10 +182,15 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
                                         Text(saved.substringBefore("://").uppercase(), color = Muted, fontSize = 11.sp)
                                     }
                                     TextButton(onClick = {
-                                        val updated = profiles.toList().filterNot { it == saved }
+                                        val updated = profiles.toMutableList().apply { removeAt(index) }
                                         if (profileStore.save(updated)) {
-                                            profiles.remove(saved)
-                                            selectedProfile = selectedProfile.coerceIn(0, (profiles.size - 1).coerceAtLeast(0))
+                                            profiles.removeAt(index)
+                                            selectedProfile = when {
+                                                profiles.isEmpty() -> 0
+                                                selectedProfile > index -> selectedProfile - 1
+                                                selectedProfile == index -> minOf(index, profiles.lastIndex)
+                                                else -> selectedProfile
+                                            }
                                             message = "پروفایل حذف شد."
                                         } else message = "حذف پروفایل ذخیره نشد."
                                     }) { Text("حذف", color = Color(0xFFFF8B8B)) }
@@ -196,6 +204,19 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
                         minLines = 2, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, focusedLabelColor = Cyan,
                             unfocusedBorderColor = Color(0xFF38506B), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                    OutlinedButton(
+                        onClick = {
+                            val copied = clipboardManager.getText()?.text.orEmpty().trim()
+                            if (copied.isBlank()) {
+                                message = "متنی در کلیپ‌بورد وجود ندارد."
+                            } else {
+                                profileInput = copied
+                                message = "متن کلیپ‌بورد در کادر پروفایل قرار گرفت؛ قبل از افزودن، لینک را بررسی کنید."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("چسباندن لینک از کلیپ‌بورد") }
                     Button(onClick = {
                         val candidate = profileInput.trim()
                         val supported = candidate.startsWith("vless://", true) || candidate.startsWith("vmess://", true) || candidate.startsWith("ss://", true)
