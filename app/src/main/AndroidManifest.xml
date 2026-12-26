@@ -9,6 +9,8 @@
     <application
         android:allowBackup="false"
         android:label="فیلترشکن متین"
+        android:icon="@drawable/ic_matin_vpn"
+        android:roundIcon="@drawable/ic_matin_vpn"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
