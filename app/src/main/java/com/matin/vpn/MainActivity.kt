@@ -183,8 +183,8 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
                     item {
                         Text("آمار ترافیک تونل", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricCard("دریافت", formatBytes(rx), Modifier.weight(1f))
-                            MetricCard("ارسال", formatBytes(tx), Modifier.weight(1f))
+                            MetricCard("دریافت", formatBytes(rx), "سرعت: " + formatRate(rxRate), Modifier.weight(1f))
+                            MetricCard("ارسال", formatBytes(tx), "سرعت: " + formatRate(txRate), Modifier.weight(1f))
                         }
                         Text("آمار از رابط TUN خوانده می‌شود؛ اگر سیستم‌عامل دسترسی ندهد مقدار صفر/ناموجود می‌ماند.", color = Muted, fontSize = 10.sp)
                     }
