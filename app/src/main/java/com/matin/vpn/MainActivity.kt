@@ -72,6 +72,10 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
     var message by remember { mutableStateOf("برای شروع، یک سرور اضافه یا انتخاب کنید.") }
     var rx by remember { mutableLongStateOf(0L) }
     var tx by remember { mutableLongStateOf(0L) }
+    var rxRate by remember { mutableLongStateOf(0L) }
+    var txRate by remember { mutableLongStateOf(0L) }
+    var previousRx by remember { mutableLongStateOf(0L) }
+    var previousTx by remember { mutableLongStateOf(0L) }
     var connectedSince by remember { mutableLongStateOf(0L) }
     var elapsed by remember { mutableLongStateOf(0L) }
 
@@ -81,10 +85,16 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
                 if (i?.action != MatinVpnService.ACTION_STATUS) return
                 status = i.getStringExtra(MatinVpnService.EXTRA_STATUS) ?: status
                 message = i.getStringExtra(MatinVpnService.EXTRA_MESSAGE) ?: message
-                rx = i.getLongExtra(MatinVpnService.EXTRA_RX, rx)
-                tx = i.getLongExtra(MatinVpnService.EXTRA_TX, tx)
+                val nextRx = i.getLongExtra(MatinVpnService.EXTRA_RX, rx)
+                val nextTx = i.getLongExtra(MatinVpnService.EXTRA_TX, tx)
+                rxRate = (nextRx - previousRx).coerceAtLeast(0L)
+                txRate = (nextTx - previousTx).coerceAtLeast(0L)
+                previousRx = nextRx
+                previousTx = nextTx
+                rx = nextRx
+                tx = nextTx
                 if (status == "تونل فعال" && connectedSince == 0L) connectedSince = System.currentTimeMillis()
-                if (status == "قطع" || status == "خطا") { connectedSince = 0L; elapsed = 0L }
+                if (status == "قطع" || status == "خطا") { connectedSince = 0L; elapsed = 0L; rxRate = 0L; txRate = 0L; previousRx = 0L; previousTx = 0L }
             }
         }
         val filter = IntentFilter(MatinVpnService.ACTION_STATUS)
@@ -244,15 +254,18 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
 }
 
 @Composable
-private fun MetricCard(title: String, value: String, modifier: Modifier = Modifier) {
+private fun MetricCard(title: String, value: String, rate: String, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(5.dp))
             Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(rate, color = Cyan, fontSize = 11.sp)
         }
     }
 }
+private fun formatRate(value: Long): String = formatBytes(value) + "/s"
 private fun formatBytes(value: Long): String = when {
     value < 1024 -> "${value} B"
     value < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", value / 1024.0)
