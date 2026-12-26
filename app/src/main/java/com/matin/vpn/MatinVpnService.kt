@@ -12,6 +12,8 @@ import android.net.NetworkCapabilities
 import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import android.util.Log
@@ -55,6 +57,41 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     @Volatile private var activeConfig: String? = null
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private val networkCallbacks = ConcurrentHashMap<InterfaceUpdateListener, ConnectivityManager.NetworkCallback>()
+    private val statsHandler = Handler(Looper.getMainLooper())
+    private var statsRunning = false
+    private val statsTask = object : Runnable {
+        override fun run() {
+            if (!statsRunning) return
+            val counters = readTunCounters()
+            publishStatus("تونل فعال", "تونل sing-box فعال است؛ آمار از رابط TUN خوانده می‌شود.", counters.first, counters.second)
+            statsHandler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun readTunCounters(): Pair<Long, Long> {
+        return try {
+            val root = java.io.File("/sys/class/net")
+            val tun = root.listFiles()?.firstOrNull { it.name.startsWith("tun") && it.isDirectory }
+                ?: return 0L to 0L
+            val rx = java.io.File(tun, "statistics/rx_bytes").readText().trim().toLongOrNull() ?: 0L
+            val tx = java.io.File(tun, "statistics/tx_bytes").readText().trim().toLongOrNull() ?: 0L
+            rx to tx
+        } catch (error: Exception) {
+            Log.w(TAG, "TUN traffic counters are unavailable on this Android build", error)
+            0L to 0L
+        }
+    }
+
+    private fun startStatsMonitor() {
+        statsRunning = true
+        statsHandler.removeCallbacks(statsTask)
+        statsHandler.post(statsTask)
+    }
+
+    private fun stopStatsMonitor() {
+        statsRunning = false
+        statsHandler.removeCallbacks(statsTask)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -78,8 +115,9 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 val config = ProfileConfigBuilder.build(profile)
                 startCore(config)
                 activeConfig = config
-                updateNotification("هسته VPN راه‌اندازی شد")
-                publishStatus("هسته فعال", "موتور sing-box اجرا شد؛ دسترسی واقعی اینترنت هنوز باید با سرور معتبر بررسی شود.")
+                updateNotification("تونل sing-box فعال شد")
+                startStatsMonitor()
+                publishStatus("تونل فعال", "تونل برقرار شده است؛ تبادل واقعی اینترنت باید جداگانه بررسی شود.")
                 Log.i(TAG, "sing-box service started")
             } catch (error: Exception) {
                 Log.e(TAG, "VPN startup failed", error)
@@ -136,6 +174,7 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     @Synchronized
     private fun stopTunnel() {
         val wasActive = activeConfig != null
+        stopStatsMonitor()
         val server = commandServer
         commandServer = null
         if (server != null) {
@@ -448,10 +487,12 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         Log.d(TAG, message.take(1000))
     }
 
-    private fun publishStatus(status: String, message: String) {
+    private fun publishStatus(status: String, message: String, rxBytes: Long = 0L, txBytes: Long = 0L) {
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).apply {
             putExtra(EXTRA_STATUS, status)
             putExtra(EXTRA_MESSAGE, message)
+            putExtra(EXTRA_RX, rxBytes)
+            putExtra(EXTRA_TX, txBytes)
         })
     }
 
@@ -486,6 +527,8 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         const val ACTION_STATUS = "com.matin.vpn.STATUS"
         const val EXTRA_STATUS = "com.matin.vpn.STATUS_VALUE"
         const val EXTRA_MESSAGE = "com.matin.vpn.STATUS_MESSAGE"
+        const val EXTRA_RX = "com.matin.vpn.RX_BYTES"
+        const val EXTRA_TX = "com.matin.vpn.TX_BYTES"
         private const val TAG = "MatinVpnService"
         private const val CHANNEL_ID = "matin_vpn_status"
         private const val NOTIFICATION_ID = 4107

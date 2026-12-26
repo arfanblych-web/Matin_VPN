@@ -14,210 +14,229 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import java.util.Locale
 
-private val Navy = Color(0xFF0A1424)
-private val Panel = Color(0xFF14243A)
-private val Blue = Color(0xFF238BFF)
-private val Cyan = Color(0xFF55C7FF)
-private val Muted = Color(0xFF9BAFC8)
+private val Navy = Color(0xFF071426)
+private val Panel = Color(0xFF10243D)
+private val Panel2 = Color(0xFF163252)
+private val Blue = Color(0xFF168BFF)
+private val Cyan = Color(0xFF43D7FF)
+private val Muted = Color(0xFF9DB3CC)
+private val Green = Color(0xFF28D987)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val sharedText = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        val sharedProfile = Regex("""(?:vless|vmess|ss)://\S+""", RegexOption.IGNORE_CASE)
-            .find(sharedText)?.value ?: intent?.dataString
-        setContent { MatinVpnScreen(initialProfile = sharedProfile) }
+        val shared = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        val sharedProfile = Regex("""(?:vless|vmess|ss|trojan)://\\S+""", RegexOption.IGNORE_CASE).find(shared)?.value ?: intent?.dataString
+        setContent { MatinVpnScreen(sharedProfile) }
     }
 }
 
 @Composable
 private fun MatinVpnScreen(initialProfile: String? = null) {
     val context = LocalContext.current
-    val profileStore = remember(context) { ProfileStore(context) }
-    var profileInput by remember(initialProfile) { mutableStateOf(initialProfile.orEmpty()) }
-    var message by remember { mutableStateOf("برای شروع، یک پروفایل معتبر اضافه یا انتخاب کنید.") }
-    var vpnStatus by remember { mutableStateOf("قطع") }
-    var selectedProfile by remember { mutableIntStateOf(0) }
-    val profiles = remember(profileStore) {
-        mutableStateListOf<String>().apply { addAll(profileStore.load()) }
-    }
+    val clipboard = LocalClipboardManager.current
+    val store = remember(context) { ProfileStore(context) }
+    val profiles = remember(store) { mutableStateListOf<String>().apply { addAll(store.load()) } }
+    var input by remember(initialProfile) { mutableStateOf(initialProfile.orEmpty()) }
+    var selected by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf("قطع") }
+    var message by remember { mutableStateOf("برای شروع، یک سرور اضافه یا انتخاب کنید.") }
+    var rx by remember { mutableLongStateOf(0L) }
+    var tx by remember { mutableLongStateOf(0L) }
+    var connectedSince by remember { mutableLongStateOf(0L) }
+    var elapsed by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                if (intent?.action != MatinVpnService.ACTION_STATUS) return
-                vpnStatus = intent.getStringExtra(MatinVpnService.EXTRA_STATUS) ?: "نامشخص"
-                message = intent.getStringExtra(MatinVpnService.EXTRA_MESSAGE) ?: message
+            override fun onReceive(c: Context?, i: Intent?) {
+                if (i?.action != MatinVpnService.ACTION_STATUS) return
+                status = i.getStringExtra(MatinVpnService.EXTRA_STATUS) ?: status
+                message = i.getStringExtra(MatinVpnService.EXTRA_MESSAGE) ?: message
+                rx = i.getLongExtra(MatinVpnService.EXTRA_RX, rx)
+                tx = i.getLongExtra(MatinVpnService.EXTRA_TX, tx)
+                if (status == "تونل فعال" && connectedSince == 0L) connectedSince = System.currentTimeMillis()
+                if (status == "قطع" || status == "خطا") { connectedSince = 0L; elapsed = 0L }
             }
         }
         val filter = IntentFilter(MatinVpnService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else {
-            @Suppress("DEPRECATION")
-            context.registerReceiver(receiver, filter)
-        }
+        else { @Suppress("DEPRECATION") context.registerReceiver(receiver, filter) }
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
 
-    fun startVpn(profile: String) {
-        val serviceIntent = Intent(context, MatinVpnService::class.java).putExtra(MatinVpnService.EXTRA_PROFILE, profile)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
-        else context.startService(serviceIntent)
-        vpnStatus = "در حال اتصال"
-        message = "پروفایل به موتور VPN ارسال شد؛ منتظر نتیجه هستیم."
-    }
-
-    val vpnPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            profiles.getOrNull(selectedProfile)?.let(::startVpn) ?: run { message = "ابتدا یک پروفایل انتخاب کنید." }
-        } else {
-            vpnStatus = "قطع"
-            message = "مجوز VPN صادر نشد."
+    LaunchedEffect(connectedSince) {
+        while (connectedSince != 0L) {
+            elapsed = (System.currentTimeMillis() - connectedSince) / 1000
+            kotlinx.coroutines.delay(1000)
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Blue, onPrimary = Color.White, background = Navy,
-        surface = Panel, onSurface = Color.White, onSurfaceVariant = Muted
-    )) {
+    fun start(profile: String) {
+        val i = Intent(context, MatinVpnService::class.java).putExtra(MatinVpnService.EXTRA_PROFILE, profile)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i) else context.startService(i)
+        status = "در حال اتصال"
+        message = "درخواست اتصال به sing-box ارسال شد."
+    }
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) profiles.getOrNull(selected)?.let(::start)
+        else { status = "قطع"; message = "مجوز VPN صادر نشد." }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Cyan, background = Navy, surface = Panel)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(Modifier.fillMaxSize(), color = Navy) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("MATIN VPN", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Text("فیلترشکن متین", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("اتصال امن، ساده و سریع", color = Muted, fontSize = 13.sp)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(
-                                    brush = Brush.linearGradient(listOf(Blue, Color(0xFF1552A5))),
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("M", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                        }
-                    }
-
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(116.dp).background(Brush.radialGradient(listOf(Color(0xFF245A91), Panel)), CircleShape), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(88.dp).background(Brush.linearGradient(listOf(Blue, Color(0xFF1764C5))), CircleShape), contentAlignment = Alignment.Center) {
-                                    Text("⏻", color = Color.White, fontSize = 48.sp)
-                                }
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("MATIN VPN", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                Text("فیلترشکن متین", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("اتصال امن با هسته sing-box", color = Muted, fontSize = 12.sp)
                             }
-                            Spacer(Modifier.height(16.dp))
-                            Text(vpnStatus, color = if (vpnStatus == "هسته فعال") Cyan else Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                            Text(message, color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
-                            Spacer(Modifier.height(18.dp))
-                            Button(onClick = {
-                                val profile = profiles.getOrNull(selectedProfile)
-                                if (profile == null) message = "ابتدا لینک سرور معتبر را اضافه و انتخاب کنید."
-                                else {
-                                    val permission = VpnService.prepare(context)
-                                    if (permission == null) startVpn(profile) else vpnPermissionLauncher.launch(permission)
-                                }
-                            }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                                Text("اتصال به سرور انتخابی", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(Color(0xFF35C9FF), Color(0xFF0756C9))), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Security, null, tint = Color.White, modifier = Modifier.size(36.dp))
                             }
-                            OutlinedButton(onClick = {
-                                context.stopService(Intent(context, MatinVpnService::class.java))
-                                vpnStatus = "قطع"
-                                message = "درخواست قطع اتصال ارسال شد."
-                            }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp)) { Text("قطع اتصال") }
                         }
                     }
-
-                    Text("وضعیت شبکه", Modifier.fillMaxWidth(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricCard("پینگ", "—", "ms", Modifier.weight(1f))
-                        MetricCard("دانلود", "—", "Mbps", Modifier.weight(1f))
-                        MetricCard("آپلود", "—", "Mbps", Modifier.weight(1f))
-                    }
-                    Text("سرور و پروفایل‌ها", Modifier.fillMaxWidth(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    if (profiles.isEmpty()) {
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                            Text("هنوز پروفایلی ذخیره نشده است.", Modifier.padding(16.dp), color = Muted)
-                        }
-                    } else {
-                        profiles.toList().forEachIndexed { index, saved ->
-                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = if (selectedProfile == index) Color(0xFF1B3C61) else Panel)) {
-                                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    RadioButton(selected = selectedProfile == index, onClick = { selectedProfile = index }, colors = RadioButtonDefaults.colors(selectedColor = Cyan))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("سرور " + (index + 1), color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text(saved.substringBefore("://").uppercase(), color = Muted, fontSize = 11.sp)
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(28.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(116.dp).background(Brush.radialGradient(listOf(Color(0xFF174E83), Panel)), CircleShape), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(86.dp).background(Brush.linearGradient(listOf(Blue, Color(0xFF0750B5))), CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Wifi, null, tint = Color.White, modifier = Modifier.size(44.dp))
                                     }
-                                    TextButton(onClick = {
-                                        val updated = profiles.toList().filterNot { it == saved }
-                                        if (profileStore.save(updated)) {
-                                            profiles.remove(saved)
-                                            selectedProfile = selectedProfile.coerceIn(0, (profiles.size - 1).coerceAtLeast(0))
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text(status, color = if (status == "تونل فعال") Green else Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                                Text(message, color = Muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        val p = profiles.getOrNull(selected)
+                                        if (p == null) message = "ابتدا یک پروفایل معتبر اضافه کنید."
+                                        else {
+                                            val intent = VpnService.prepare(context)
+                                            if (intent == null) start(p) else permission.launch(intent)
+                                        }
+                                    },
+                                    enabled = status != "در حال اتصال" && status != "تونل فعال",
+                                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                                    shape = RoundedCornerShape(17.dp)
+                                ) { Text("اتصال", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startService(Intent(context, MatinVpnService::class.java).setAction(MatinVpnService.ACTION_STOP))
+                                        status = "قطع"; connectedSince = 0L
+                                    },
+                                    enabled = status == "تونل فعال" || status == "در حال اتصال",
+                                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                                    shape = RoundedCornerShape(15.dp)
+                                ) { Text("قطع اتصال") }
+                                Text("مدت اتصال: ${formatDuration(elapsed)}", color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    item {
+                        Text("آمار ترافیک تونل", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MetricCard("دریافت", formatBytes(rx), Modifier.weight(1f))
+                            MetricCard("ارسال", formatBytes(tx), Modifier.weight(1f))
+                        }
+                        Text("آمار از رابط TUN خوانده می‌شود؛ اگر سیستم‌عامل دسترسی ندهد مقدار صفر/ناموجود می‌ماند.", color = Muted, fontSize = 10.sp)
+                    }
+                    item { Text("سرورها و پروفایل‌ها", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    itemsIndexed(profiles) { index, profile ->
+                        Card(colors = CardDefaults.cardColors(containerColor = if (selected == index) Panel2 else Panel), shape = RoundedCornerShape(16.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected == index, onClick = { selected = index })
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.substringAfter("#", "سرور ${index + 1}").take(32), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(profile.substringBefore("://").uppercase(Locale.ROOT), color = Muted, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = {
+                                    if (status == "تونل فعال" && selected == index) message = "برای حذف سرور، ابتدا اتصال را قطع کنید."
+                                    else {
+                                        val updated = profiles.toMutableList().also { it.removeAt(index) }
+                                        if (store.save(updated)) {
+                                            profiles.removeAt(index)
+                                            selected = if (profiles.isEmpty()) 0 else selected.coerceAtMost(profiles.lastIndex)
                                             message = "پروفایل حذف شد."
-                                        } else message = "حذف پروفایل ذخیره نشد."
-                                    }) { Text("حذف", color = Color(0xFFFF8B8B)) }
+                                        } else message = "ذخیره تغییرات ناموفق بود."
+                                    }
+                                }) { Icon(Icons.Default.Delete, "حذف", tint = Color(0xFFFF8585)) }
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth(),
+                            label = { Text("لینک کانفیگ یا اشتراک") },
+                            placeholder = { Text("vless:// ...") }, minLines = 2,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        OutlinedButton(onClick = {
+                            val value = clipboard.getText()?.text.orEmpty().trim()
+                            if (value.isBlank()) message = "کلیپ‌بورد خالی است." else input = value
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.ContentPaste, null); Spacer(Modifier.width(8.dp)); Text("چسباندن از کلیپ‌بورد")
+                        }
+                        Button(onClick = {
+                            val candidate = input.trim()
+                            val ok = listOf("vless://", "vmess://", "ss://", "trojan://").any { candidate.startsWith(it, true) }
+                            when {
+                                candidate.isEmpty() -> message = "لینک کانفیگ را وارد کنید."
+                                !ok -> message = "فرمت لینک پشتیبانی نمی‌شود."
+                                profiles.contains(candidate) -> message = "این پروفایل قبلاً اضافه شده است."
+                                else -> {
+                                    val updated = profiles.toList() + candidate
+                                    if (store.save(updated)) { profiles.add(candidate); selected = profiles.lastIndex; input = ""; message = "پروفایل امن ذخیره شد." }
+                                    else message = "ذخیره امن ناموفق بود."
                                 }
                             }
+                        }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(15.dp)) { Text("افزودن سرور") }
+                    }
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Speed, null, tint = Cyan)
+                            Spacer(Modifier.width(8.dp))
+                            Text("نسخه 0.5.0 • اتصال از طریق VpnService و sing-box", color = Muted, fontSize = 11.sp)
                         }
                     }
-
-                    OutlinedTextField(value = profileInput, onValueChange = { profileInput = it }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("لینک پروفایل سرور") }, placeholder = { Text("vless://  یا vmess://  یا ss://") },
-                        minLines = 2, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, focusedLabelColor = Cyan,
-                            unfocusedBorderColor = Color(0xFF38506B), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-                    Button(onClick = {
-                        val candidate = profileInput.trim()
-                        val supported = candidate.startsWith("vless://", true) || candidate.startsWith("vmess://", true) || candidate.startsWith("ss://", true)
-                        when {
-                            candidate.isEmpty() -> message = "لینک پروفایل را وارد کنید."
-                            !supported -> message = "فقط لینک‌های VLESS، VMess و Shadowsocks پشتیبانی می‌شوند."
-                            profiles.contains(candidate) -> message = "این پروفایل قبلاً اضافه شده است."
-                            else -> {
-                                val updated = profiles.toList() + candidate
-                                if (profileStore.save(updated)) {
-                                    profiles.add(candidate)
-                                    selectedProfile = profiles.lastIndex
-                                    profileInput = ""
-                                    message = "پروفایل به‌صورت رمزگذاری‌شده ذخیره شد."
-                                } else message = "ذخیره امن ناموفق بود."
-                            }
-                        }
-                    }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) {
-                        Text("＋ افزودن پروفایل", fontWeight = FontWeight.Bold)
-                    }
-                    Text("اتصال واقعی به یک سرور معتبر نیاز دارد. اعداد سرعت و پینگ تا زمان پیاده‌سازی سنجش زنده نمایش داده نمی‌شوند.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
-                    Text("MATIN VPN  •  0.4.0", color = Color(0xFF60758E), fontSize = 11.sp)
                 }
             }
         }
@@ -225,13 +244,19 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
 }
 
 @Composable
-private fun MetricCard(title: String, value: String, unit: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = Muted, fontSize = 11.sp)
+private fun MetricCard(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(5.dp))
             Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(unit, color = Muted, fontSize = 10.sp)
         }
     }
 }
+private fun formatBytes(value: Long): String = when {
+    value < 1024 -> "${value} B"
+    value < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", value / 1024.0)
+    value < 1024L * 1024 * 1024 -> String.format(Locale.US, "%.2f MB", value / (1024.0 * 1024))
+    else -> String.format(Locale.US, "%.2f GB", value / (1024.0 * 1024 * 1024))
+}
+private fun formatDuration(seconds: Long): String = String.format(Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
