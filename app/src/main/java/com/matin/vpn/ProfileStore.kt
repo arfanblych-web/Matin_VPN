@@ -31,6 +31,17 @@ class ProfileStore(context: Context) {
         }
     }
 
+    fun loadWithDefault(defaultProfile: String): List<String> {
+        val profiles = load().toMutableList()
+        if (!preferences.getBoolean(DEFAULT_PROFILE_SEEDED, false)) {
+            if (defaultProfile !in profiles) profiles.add(defaultProfile)
+            if (save(profiles)) {
+                preferences.edit().putBoolean(DEFAULT_PROFILE_SEEDED, true).apply()
+            }
+        }
+        return profiles
+    }
+
     fun save(profiles: List<String>): Boolean {
         return try {
             val array = JSONArray()
@@ -94,6 +105,7 @@ class ProfileStore(context: Context) {
 
     private companion object {
         const val DATA_KEY = "encrypted_profiles"
+        const val DEFAULT_PROFILE_SEEDED = "default_vless_profile_seeded"
         const val KEY_ALIAS = "matin_vpn_profiles_aes_key"
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
