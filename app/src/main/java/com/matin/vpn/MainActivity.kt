@@ -41,6 +41,9 @@ private val Blue = Color(0xFF238BFF)
 private val Cyan = Color(0xFF55C7FF)
 private val Muted = Color(0xFF9BAFC8)
 
+private const val DEFAULT_VLESS_PROFILE =
+    "vless://56552708-b1f8-47d1-a40b-d9064da2545d@xray2-direct-mci1-fs-ce.freesocks.work:443?security=reality&encryption=none&pbk=7j3hmlHrEDk3Kjx-dFG3E3jf0c6PZF45trIPFsuKWmI&headerType=none&fp=chrome&type=tcp&flow=xtls-rprx-vision&sni=dl.google.com#Matin-Test"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,12 +59,19 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val profileStore = remember(context) { ProfileStore(context) }
-    var profileInput by remember(initialProfile) { mutableStateOf(initialProfile.orEmpty()) }
+    var profileInput by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("برای شروع، یک پروفایل معتبر اضافه یا انتخاب کنید.") }
     var vpnStatus by remember { mutableStateOf("قطع") }
     var selectedProfile by remember { mutableIntStateOf(0) }
-    val profiles = remember(profileStore) {
-        mutableStateListOf<String>().apply { addAll(profileStore.load()) }
+    val profiles = remember(profileStore, initialProfile) {
+        val loaded = profileStore.load().toMutableList()
+        val imported = initialProfile?.trim()?.takeIf {
+            it.startsWith("vless://", true) || it.startsWith("vmess://", true) || it.startsWith("ss://", true)
+        }
+        if (imported != null && imported !in loaded) loaded.add(imported)
+        if (loaded.isEmpty()) loaded.add(DEFAULT_VLESS_PROFILE)
+        if (loaded != profileStore.load()) profileStore.save(loaded)
+        mutableStateListOf<String>().apply { addAll(loaded) }
     }
 
     DisposableEffect(context) {
@@ -82,11 +92,23 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
     }
 
     fun startVpn(profile: String) {
-        val serviceIntent = Intent(context, MatinVpnService::class.java).putExtra(MatinVpnService.EXTRA_PROFILE, profile)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
-        else context.startService(serviceIntent)
-        vpnStatus = "در حال اتصال"
-        message = "پروفایل به موتور VPN ارسال شد؛ منتظر نتیجه هستیم."
+        try {
+            val serviceIntent = Intent(context, MatinVpnService::class.java)
+                .putExtra(MatinVpnService.EXTRA_PROFILE, profile)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
+            else context.startService(serviceIntent)
+            vpnStatus = "در حال اتصال"
+            message = "درخواست اتصال ارسال شد؛ در حال بررسی سرور..."
+        } catch (error: SecurityException) {
+            vpnStatus = "خطا"
+            message = "مجوز شروع سرویس VPN رد شد: ${error.message ?: "دسترسی لازم صادر نشده است."}"
+        } catch (error: IllegalStateException) {
+            vpnStatus = "خطا"
+            message = "اندروید اجازه اجرای سرویس در وضعیت فعلی برنامه را نداد. برنامه را باز نگه دارید و دوباره تلاش کنید."
+        } catch (error: Exception) {
+            vpnStatus = "خطا"
+            message = "شروع اتصال ناموفق بود: ${error.message ?: error.javaClass.simpleName}"
+        }
     }
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
