@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.Network
@@ -70,7 +71,14 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification("در حال آماده‌سازی اتصال"))
+        try {
+            promoteToForeground("در حال آماده‌سازی اتصال")
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not start VPN foreground service", error)
+            publishStatus("خطا", "اندروید اجازه شروع سرویس VPN را نداد: ${error.message ?: error.javaClass.simpleName}")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         publishStatus("در حال اتصال", "در حال بررسی پروفایل و راه‌اندازی موتور VPN...")
         Thread({
             try {
@@ -453,6 +461,19 @@ class MatinVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             putExtra(EXTRA_STATUS, status)
             putExtra(EXTRA_MESSAGE, message)
         })
+    }
+
+    private fun promoteToForeground(message: String) {
+        val notification = buildNotification(message)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun buildNotification(message: String): Notification {
