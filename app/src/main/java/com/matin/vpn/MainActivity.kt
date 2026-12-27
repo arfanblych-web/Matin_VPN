@@ -64,13 +64,12 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
     var vpnStatus by remember { mutableStateOf("قطع") }
     var selectedProfile by remember { mutableIntStateOf(0) }
     val profiles = remember(profileStore, initialProfile) {
-        val loaded = profileStore.load().toMutableList()
+        val loaded = profileStore.loadWithDefault(DEFAULT_VLESS_PROFILE).toMutableList()
         val imported = initialProfile?.trim()?.takeIf {
             it.startsWith("vless://", true) || it.startsWith("vmess://", true) || it.startsWith("ss://", true)
         }
         if (imported != null && imported !in loaded) loaded.add(imported)
-        if (loaded.isEmpty()) loaded.add(DEFAULT_VLESS_PROFILE)
-        if (loaded != profileStore.load()) profileStore.save(loaded)
+        if (imported != null && imported !in loaded) profileStore.save(loaded)
         mutableStateListOf<String>().apply { addAll(loaded) }
     }
 
