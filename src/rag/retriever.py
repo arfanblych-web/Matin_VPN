@@ -17,12 +17,21 @@ class Retriever:
     def __init__(self, chunks: list[Chunk]):
         self.chunks = chunks
         self.vectorizer = TfidfVectorizer(ngram_range=(1, 2), strip_accents="unicode")
-        self.matrix = self.vectorizer.fit_transform([c.text for c in chunks]) if chunks else None
+        self.matrix = None
+        if chunks:
+            try:
+                self.matrix = self.vectorizer.fit_transform([chunk.text for chunk in chunks])
+            except ValueError:
+                # A corpus containing only punctuation or redaction markers has no vocabulary.
+                self.matrix = None
 
     def search(self, query: str, top_k: int = 5) -> list[Retrieved]:
         if not query.strip() or top_k <= 0 or self.matrix is None:
             return []
-        query_vec = self.vectorizer.transform([query])
+        try:
+            query_vec = self.vectorizer.transform([query])
+        except ValueError:
+            return []
         scores = cosine_similarity(query_vec, self.matrix).ravel()
         ranked = sorted(enumerate(scores), key=lambda item: item[1], reverse=True)
         return [Retrieved(self.chunks[i].text, self.chunks[i].source, float(score))
