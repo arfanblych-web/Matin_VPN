@@ -4,7 +4,7 @@ import hmac
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Callable
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -35,7 +35,37 @@ def get_agent() -> VPNExpertAgent:
     return VPNExpertAgent(OpenAICompatibleClient(), Retriever(load_data(root)))
 
 
-def create_app(agent: VPNExpertAgent | None = None, api_token: str | None = None) -> FastAPI:
+@lru_cache(maxsize=1)
+def get_firebase_app():
+    import firebase_admin
+    from firebase_admin import credentials
+
+    project_id = os.getenv("FIREBASE_PROJECT_ID", "").strip()
+    if not project_id:
+        raise RuntimeError("FIREBASE_PROJECT_ID is not configured")
+    try:
+        return firebase_admin.get_app("matin-vpn-api")
+    except ValueError:
+        return firebase_admin.initialize_app(
+            credentials.ApplicationDefault(),
+            {"projectId": project_id},
+            name="matin-vpn-api",
+        )
+
+
+def verify_firebase_id_token(id_token: str) -> None:
+    from firebase_admin import auth
+
+    claims = auth.verify_id_token(id_token, app=get_firebase_app())
+    if not claims.get("uid"):
+        raise ValueError("Firebase token has no user ID")
+
+
+def create_app(
+    agent: VPNExpertAgent | None = None,
+    api_token: str | None = None,
+    firebase_verifier: Callable[[str], None] | None = None,
+) -> FastAPI:
     app = FastAPI(
         title="Matin VPN Specialist AI",
         version="0.2.0",
@@ -55,10 +85,26 @@ def create_app(agent: VPNExpertAgent | None = None, api_token: str | None = None
             allow_origins=allowed_origins,
             allow_credentials=False,
             allow_methods=["POST", "GET"],
-            allow_headers=["Content-Type", "X-API-Key"],
+            allow_headers=["Content-Type", "X-API-Key", "Authorization"],
         )
 
-    def authenticate(x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None) -> None:
+    def authenticate(
+        x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> None:
+        firebase_project = os.getenv("FIREBASE_PROJECT_ID", "").strip()
+        if firebase_project:
+            if not authorization or not authorization.startswith("Bearer "):
+                raise HTTPException(status_code=401, detail="A Firebase ID token is required")
+            id_token = authorization.removeprefix("Bearer ").strip()
+            if not id_token:
+                raise HTTPException(status_code=401, detail="Invalid Firebase ID token")
+            try:
+                (firebase_verifier or verify_firebase_id_token)(id_token)
+            except Exception as exc:
+                raise HTTPException(status_code=401, detail="Invalid Firebase ID token") from exc
+            return
+
         if not token:
             raise HTTPException(status_code=503, detail="API authentication is not configured")
         if not x_api_key or not hmac.compare_digest(x_api_key, token):
