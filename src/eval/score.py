@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import re
 from collections import Counter
+import re
 
 def token_f1(prediction: str, reference: str) -> float:
     tokens_a = re.findall(r"\w+", prediction.lower())
