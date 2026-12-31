@@ -4,6 +4,7 @@ import json
 import os
 from dataclasses import dataclass
 
+from src.rag.ingest import redact_secrets
 from src.rag.retriever import Retrieved, Retriever
 from src.tools.config import inspect_config
 
@@ -22,9 +23,10 @@ class VPNExpertAgent:
 
     def answer(self, question: str, use_rag: bool = True,
                config_path: str | None = None) -> AgentAnswer:
+        safe_question = redact_secrets(question)
         analysis = self.llm.chat([
             {"role": "system", "content": "Analyze the user's VPN/sing-box question. Return concise JSON with intent, needed_sources (boolean), and needed_tool (inspect_config or none). Do not answer yet."},
-            {"role": "user", "content": question},
+            {"role": "user", "content": safe_question},
         ])
         try:
             plan = json.loads(analysis)
@@ -50,6 +52,7 @@ class VPNExpertAgent:
         return AgentAnswer(review.strip(), sources, notes, retrieved)
 
     def answer_raw(self, question: str) -> str:
+        safe_question = redact_secrets(question)
         return self.llm.chat([
             {"role": "system", "content": "Answer the VPN/sing-box question directly without retrieval. Be accurate and admit uncertainty."},
             {"role": "user", "content": question},
