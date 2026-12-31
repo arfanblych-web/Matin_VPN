@@ -47,6 +47,22 @@ result = agent.answer("آیا VLESS با WebSocket پشتیبانی می‌شو�
 print(result.answer, result.sources)
 ```
 
+## اجرای مستقیم از خط فرمان
+
+پس از تنظیم مدل و قرار دادن منابع در `data/`:
+
+```bash
+python -m src.agent.cli "آیا VLESS با WebSocket پشتیبانی می‌شود؟"
+```
+
+برای بررسی ساختاری یک فایل JSON محلی:
+
+```bash
+python -m src.agent.cli "این کانفیگ را بررسی کن" --config ./config.json
+```
+
+این ابزار فقط ساختار فایل را بررسی می‌کند و اتصال واقعی را آزمایش نمی‌کند.
+
 ## ارزیابی ۲۰ سؤالی
 ```bash
 python -m src.eval.run_eval
