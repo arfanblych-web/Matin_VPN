@@ -4,7 +4,8 @@ import hmac
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Callable
+from collections.abc import Callable
+from typing import Annotated
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
