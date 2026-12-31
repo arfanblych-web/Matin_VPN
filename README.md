@@ -28,9 +28,11 @@ LLM_API_KEY=ollama
 LLM_MODEL=qwen2.5:7b
 LLM_TIMEOUT=60
 RAG_TOP_K=5
+API_ACCESS_TOKEN=replace-with-a-long-random-secret
+API_ALLOWED_ORIGINS=https://your-app.example
 ```
 
-مدل را در Ollama دریافت و سرویس را اجرا کنید. برای سرویس دیگر، URL، کلید و نام مدل را تنظیم کنید. کلید واقعی را commit نکنید.
+مدل را در Ollama دریافت و سرویس را اجرا کنید. برای سرویس دیگر، URL، کلید و نام مدل را تنظیم کنید. مقدار `API_ACCESS_TOKEN` برای استفاده از API الزامی است؛ یک مقدار تصادفی و طولانی بسازید و هرگز آن را در Git commit نکنید. اگر کلاینت مرورگری دارید، دامنه دقیق آن را در `API_ALLOWED_ORIGINS` قرار دهید؛ این مقدار برای اپلیکیشن اندروید native لازم نیست.
 
 ## افزودن منابع
 مستندات و نمونه کانفیگ‌های بدون اطلاعات محرمانه را در `data/` قرار دهید. ایندکس محلی در هر اجرا ساخته می‌شود.
@@ -62,6 +64,43 @@ python -m src.agent.cli "این کانفیگ را بررسی کن" --config ./co
 ```
 
 این ابزار فقط ساختار فایل را بررسی می‌کند و اتصال واقعی را آزمایش نمی‌کند.
+
+## اجرای API آنلاین
+
+اجرای محلی:
+
+```bash
+uvicorn src.api.app:app --host 0.0.0.0 --port 8000
+```
+
+- بررسی سلامت: `GET /health`
+- پرسش از دستیار: `POST /v1/ask`
+- احراز هویت با هدر `X-API-Key` انجام می‌شود.
+- مستندات عمومی Swagger عمداً غیرفعال است.
+
+نمونه درخواست:
+
+```bash
+curl -X POST http://localhost:8000/v1/ask \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_API_ACCESS_TOKEN" \
+  -d '{"question":"چطور پروفایل را در برنامه بررسی کنم؟"}'
+```
+
+ساخت و اجرای کانتینر:
+
+```bash
+docker build -t matin-vpn-specialist-ai .
+docker run --rm -p 8000:8000 \
+  -e API_ACCESS_TOKEN="YOUR_LONG_RANDOM_SECRET" \
+  -e LLM_BASE_URL="http://YOUR_REACHABLE_MODEL_HOST:11434/v1" \
+  -e LLM_API_KEY="ollama" \
+  -e LLM_MODEL="qwen2.5:7b" \
+  -v "$(pwd)/data:/app/data:ro" \
+  matin-vpn-specialist-ai
+```
+
+آدرس مدل باید از داخل کانتینر قابل دسترسی باشد. برای استقرار عمومی، فقط پشت HTTPS و با کلید API محرمانه اجرا کنید. این مخزن به‌تنهایی سرویس ابری را منتشر نمی‌کند؛ برای انتشار واقعی باید یک میزبان و متغیرهای محرمانه آن تنظیم شوند.
 
 ## ارزیابی ۲۰ سؤالی
 ```bash
