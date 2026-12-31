@@ -23,3 +23,5 @@ jobs:
         run: ruff check .
       - name: Tests
         run: pytest -q
+      - name: Build API container
+        run: docker build -t matin-vpn-specialist-ai:test .
