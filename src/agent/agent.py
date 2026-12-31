@@ -33,19 +33,19 @@ class VPNExpertAgent:
         except json.JSONDecodeError:
             plan = {"needed_sources": use_rag, "needed_tool": "none"}
         retrieved = self.retriever.search(safe_question, self.top_k) if use_rag and plan.get("needed_sources", True) else []
-        evidence = "\\n\\n".join(f"[{item.source}] {item.text}" for item in retrieved) or "No local evidence retrieved."
+        evidence = "\n\n".join(f"[{item.source}] {item.text}" for item in retrieved) or "No local evidence retrieved."
         tool_result = None
         if config_path and plan.get("needed_tool") == "inspect_config":
             tool_result = inspect_config(config_path)
         if tool_result is not None:
-            evidence += "\\n\\n[tool: inspect_config] " + json.dumps(tool_result, ensure_ascii=False)
+            evidence += "\n\n[tool: inspect_config] " + json.dumps(tool_result, ensure_ascii=False)
         draft = self.llm.chat([
             {"role": "system", "content": "You are a Persian-first technical specialist for the Matin VPN Android app and sing-box profiles. Answer only from supplied evidence and general clearly-labelled technical reasoning. Never invent credentials or claim a live tunnel works. Say when evidence is insufficient. Separate documented facts from hypotheses and device checks. Keep secrets redacted."},
-            {"role": "user", "content": f"Question: {safe_question}\\n\\nEvidence:\\n{evidence}\\n\\nTool plan: {plan}\\nWrite a concise, actionable draft and cite source filenames inline."},
+            {"role": "user", "content": f"Question: {safe_question}\n\nEvidence:\n{evidence}\n\nTool plan: {plan}\nWrite a concise, actionable draft and cite source filenames inline."},
         ])
         review = self.llm.chat([
             {"role": "system", "content": "Review the draft against the evidence. Remove or qualify unsupported factual claims. Never add facts. Return the corrected answer followed by a short 'بازبینی:' note if evidence is incomplete."},
-            {"role": "user", "content": f"Draft:\\n{draft}\\n\\nEvidence:\\n{evidence}"},
+            {"role": "user", "content": f"Draft:\n{draft}\n\nEvidence:\n{evidence}"},
         ])
         sources = list(dict.fromkeys(item.source for item in retrieved))
         notes = [] if retrieved or tool_result else ["No local source was retrieved; verify technical claims against project documentation."]
