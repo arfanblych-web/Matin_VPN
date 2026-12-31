@@ -7,9 +7,9 @@ from pathlib import Path
 
 SUPPORTED = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".conf", ".log", ".pdf"}
 SECRET_PATTERNS = [
-    (re.compile(r"(?i)(uuid|password|passwd|private[_ -]?key|token|secret)(\\s*[:=]\\s*)[^\\s,;]+"), r"\\1\\2[REDACTED]"),
-    (re.compile(r"(?i)(vless|vmess|ss)://[^\\s]+"), r"[REDACTED_SUBSCRIPTION_LINK]"),
-    (re.compile(r"(?i)([?&](?:pbk|password|token|uuid|security)=)[^&\\s]+"), r"\\1[REDACTED]"),
+    (re.compile(r"(?i)(uuid|password|passwd|private[_ -]?key|token|secret)(\s*[:=]\s*)[^\s,;]+"), r"\1\2[REDACTED]"),
+    (re.compile(r"(?i)(vless|vmess|ss)://[^\s]+"), r"[REDACTED_SUBSCRIPTION_LINK]"),
+    (re.compile(r"(?i)([?&](?:pbk|password|token|uuid|security)=)[^&\s]+"), r"\1[REDACTED]"),
 ]
 
 @dataclass(frozen=True)
