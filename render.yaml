@@ -2,7 +2,7 @@ services:
   - type: web
     name: matin-vpn-specialist-ai
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeploy: true
