@@ -1,4 +1,5 @@
 import json
+
 from src.tools.config import inspect_config
 
 def test_valid_config(tmp_path):
