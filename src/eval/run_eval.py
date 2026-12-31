@@ -3,13 +3,14 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 from src.agent.agent import VPNExpertAgent
 from src.agent.llm import OpenAICompatibleClient
+from src.eval.score import token_f1
 from src.rag.ingest import load_data
 from src.rag.retriever import Retriever
-from src.eval.score import token_f1
 
 def main() -> None:
     load_dotenv()
