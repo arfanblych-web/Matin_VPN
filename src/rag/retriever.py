@@ -7,6 +7,24 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from src.rag.ingest import Chunk
 
+
+def expand_query(query: str) -> str:
+    """Add lightweight English equivalents for common Persian VPN terms."""
+    expanded = [query]
+    equivalents = {
+        "پروتکل": "protocol protocols",
+        "پشتیبانی": "support supported supports",
+        "اتصال": "connection connect connected",
+        "سرور": "server servers",
+        "خطا": "error failure issue",
+        "سرعت": "speed latency",
+        "رمز": "password credential",
+    }
+    for persian, english in equivalents.items():
+        if persian in query:
+            expanded.append(english)
+    return " ".join(expanded)
+
 @dataclass(frozen=True)
 class Retrieved:
     text: str
@@ -29,7 +47,7 @@ class Retriever:
         if not query.strip() or top_k <= 0 or self.matrix is None:
             return []
         try:
-            query_vec = self.vectorizer.transform([query])
+            query_vec = self.vectorizer.transform([expand_query(query)])
         except ValueError:
             return []
         scores = cosine_similarity(query_vec, self.matrix).ravel()
