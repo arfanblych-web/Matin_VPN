@@ -3,7 +3,7 @@ name: Python CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "feat/vpn-specialist-ai-rag"]
 
 jobs:
   test:
