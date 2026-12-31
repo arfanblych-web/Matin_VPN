@@ -21,3 +21,7 @@ def test_chunk_text_rejects_invalid_overlap():
 
     with pytest.raises(ValueError):
         chunk_text("text", "guide.md", chunk_size=10, overlap=10)
+
+def test_retriever_handles_documents_without_searchable_words():
+    chunks = chunk_text("!!! ???", "empty.md")
+    assert Retriever(chunks).search("anything") == []
