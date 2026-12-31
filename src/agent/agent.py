@@ -32,7 +32,7 @@ class VPNExpertAgent:
             plan = json.loads(analysis)
         except json.JSONDecodeError:
             plan = {"needed_sources": use_rag, "needed_tool": "none"}
-        retrieved = self.retriever.search(question, self.top_k) if use_rag and plan.get("needed_sources", True) else []
+        retrieved = self.retriever.search(safe_question, self.top_k) if use_rag and plan.get("needed_sources", True) else []
         evidence = "\n\n".join(f"[{item.source}] {item.text}" for item in retrieved) or "No local evidence retrieved."
         tool_result = None
         if config_path and plan.get("needed_tool") == "inspect_config":
@@ -55,5 +55,5 @@ class VPNExpertAgent:
         safe_question = redact_secrets(question)
         return self.llm.chat([
             {"role": "system", "content": "Answer the VPN/sing-box question directly without retrieval. Be accurate and admit uncertainty."},
-            {"role": "user", "content": question},
+            {"role": "user", "content": safe_question},
         ])
