@@ -15,3 +15,9 @@ def test_retriever_returns_source():
     chunks = chunk_text("VLESS supports WebSocket transport.", "README.md")
     results = Retriever(chunks).search("VLESS WebSocket")
     assert results and results[0].source == "README.md"
+
+def test_chunk_text_rejects_invalid_overlap():
+    import pytest
+
+    with pytest.raises(ValueError):
+        chunk_text("text", "guide.md", chunk_size=10, overlap=10)
