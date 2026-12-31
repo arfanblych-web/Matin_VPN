@@ -54,3 +54,55 @@ def test_missing_server_token_fails_closed():
     client = TestClient(create_app(agent=FakeAgent(), api_token=""))
     response = client.post("/v1/ask", json={"question": "سؤال تستی"})
     assert response.status_code == 503
+
+def test_firebase_bearer_auth_is_supported(monkeypatch):
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "matin-test-project")
+    verified = []
+    client = TestClient(
+        create_app(
+            agent=FakeAgent(),
+            api_token="unused-api-key",
+            firebase_verifier=lambda token: verified.append(token),
+        )
+    )
+    response = client.post(
+        "/v1/ask",
+        headers={"Authorization": "Bearer firebase-test-id-token"},
+        json={"question": "این یک سؤال آزمایشی است؟"},
+    )
+    assert response.status_code == 200
+    assert verified == ["firebase-test-id-token"]
+
+
+def test_firebase_mode_does_not_accept_shared_api_key(monkeypatch):
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "matin-test-project")
+    client = TestClient(
+        create_app(
+            agent=FakeAgent(),
+            api_token="shared-api-key",
+            firebase_verifier=lambda token: None,
+        )
+    )
+    response = client.post(
+        "/v1/ask",
+        headers={"X-API-Key": "shared-api-key"},
+        json={"question": "این یک سؤال آزمایشی است؟"},
+    )
+    assert response.status_code == 401
+
+
+def test_invalid_firebase_token_is_rejected(monkeypatch):
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "matin-test-project")
+
+    def reject_token(token):
+        raise ValueError("invalid token")
+
+    client = TestClient(
+        create_app(agent=FakeAgent(), firebase_verifier=reject_token)
+    )
+    response = client.post(
+        "/v1/ask",
+        headers={"Authorization": "Bearer invalid-token"},
+        json={"question": "این یک سؤال آزمایشی است؟"},
+    )
+    assert response.status_code == 401
