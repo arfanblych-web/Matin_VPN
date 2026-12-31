@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF0A1424)
 private val Panel = Color(0xFF14243A)
@@ -217,7 +218,8 @@ private fun MatinVpnScreen(initialProfile: String? = null) {
                         Text("＋ افزودن پروفایل", fontWeight = FontWeight.Bold)
                     }
                     Text("اتصال واقعی به یک سرور معتبر نیاز دارد. اعداد سرعت و پینگ تا زمان پیاده‌سازی سنجش زنده نمایش داده نمی‌شوند.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
-                    Text("MATIN VPN  •  0.4.0", color = Color(0xFF60758E), fontSize = 11.sp)
+                    AiAssistantCard()
+                    Text("MATIN VPN  •  0.5.0", color = Color(0xFF60758E), fontSize = 11.sp)
                 }
             }
         }
@@ -232,6 +234,129 @@ private fun MetricCard(title: String, value: String, unit: String, modifier: Mod
             Spacer(Modifier.height(5.dp))
             Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(unit, color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun AiAssistantCard() {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("matin_ai_settings", Context.MODE_PRIVATE)
+    }
+    var serverUrl by remember { mutableStateOf(preferences.getString("server_url", "") ?: "") }
+    var apiKey by remember { mutableStateOf("") }
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    var sources by remember { mutableStateOf(emptyList<String>()) }
+    var notes by remember { mutableStateOf(emptyList<String>()) }
+    var error by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("دستیار هوشمند متین", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "درباره برنامه، پروفایل‌ها و خطاهای اتصال سؤال بپرس.",
+                color = Muted,
+                fontSize = 12.sp
+            )
+            OutlinedTextField(
+                value = serverUrl,
+                onValueChange = {
+                    serverUrl = it
+                    preferences.edit().putString("server_url", it.trim()).apply()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("آدرس سرور API") },
+                placeholder = { Text("https://your-service.onrender.com") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                shape = RoundedCornerShape(14.dp)
+            )
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("کلید API") },
+                placeholder = { Text("کلید محرمانه سرور") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                shape = RoundedCornerShape(14.dp)
+            )
+            OutlinedTextField(
+                value = question,
+                onValueChange = { question = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("سؤال شما") },
+                placeholder = { Text("مثلاً چرا پروفایل من متصل نمی‌شود؟") },
+                minLines = 2,
+                maxLines = 5,
+                shape = RoundedCornerShape(14.dp)
+            )
+            Button(
+                onClick = {
+                    val url = serverUrl.trim()
+                    val key = apiKey.trim()
+                    val prompt = question.trim()
+                    when {
+                        !url.startsWith("https://") -> error = "آدرس سرور باید با https:// شروع شود."
+                        key.isBlank() -> error = "کلید API را وارد کنید."
+                        prompt.length < 2 -> error = "سؤال را کامل‌تر بنویسید."
+                        else -> {
+                            error = ""
+                            loading = true
+                            scope.launch {
+                                try {
+                                    val result = AiAssistantClient.ask(url, key, prompt)
+                                    answer = result.answer
+                                    sources = result.sources
+                                    notes = result.reviewNotes
+                                } catch (exception: Exception) {
+                                    error = exception.message ?: "ارتباط با دستیار برقرار نشد."
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        }
+                    }
+                },
+                enabled = !loading,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(15.dp)
+            ) {
+                Text(if (loading) "در حال دریافت پاسخ..." else "پرسیدن از هوش مصنوعی")
+            }
+            if (error.isNotBlank()) {
+                Text(error, color = Color(0xFFFF9292), fontSize = 12.sp)
+            }
+            if (answer.isNotBlank()) {
+                Divider(color = Color(0xFF38506B))
+                Text("پاسخ دستیار", color = Cyan, fontWeight = FontWeight.Bold)
+                Text(answer, color = Color.White, fontSize = 13.sp, lineHeight = 21.sp)
+                if (sources.isNotEmpty()) {
+                    Text("منابع: " + sources.joinToString("، "), color = Muted, fontSize = 11.sp)
+                }
+                notes.forEach { note ->
+                    Text(note, color = Color(0xFFFFD27A), fontSize = 11.sp)
+                }
+            }
+            Text(
+                "امنیت: کلید API فقط در حافظه موقت این صفحه نگهداری می‌شود؛ با بستن برنامه دوباره باید وارد شود. برای انتشار عمومی، احراز هویت کاربرمحور لازم است.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
         }
     }
 }
