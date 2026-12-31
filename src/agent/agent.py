@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
-from src.rag.retriever import Retriever, Retrieved
+
+from src.rag.retriever import Retrieved, Retriever
 from src.tools.config import inspect_config
 
 @dataclass
