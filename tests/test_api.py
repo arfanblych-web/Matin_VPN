@@ -4,9 +4,10 @@ from src.api.app import create_app
 
 
 class FakeResult:
-    answer = "پاسخ مستند آزمایشی"
-    sources = ["guide.md"]
-    review_notes = []
+    def __init__(self):
+        self.answer = "پاسخ مستند آزمایشی"
+        self.sources = ["guide.md"]
+        self.review_notes = []
 
 
 class FakeAgent:
